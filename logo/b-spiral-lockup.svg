@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1094 256" width="1094" height="256" role="img" aria-labelledby="title">
+  <title id="title">Шаурмек – спираль</title>
+  <g id="symbol">
+    <circle fill="#7B2D8E" cx="128" cy="116" r="14.0"/>
+    <path fill="none" stroke="#7B2D8E" stroke-width="28" d="M128 116 A24 24 0 0 0 80 116"/>
+    <path fill="none" stroke="#22A45D" stroke-width="28" d="M80 116 A48 48 0 0 0 176 116"/>
+    <path fill="none" stroke="#F0432A" stroke-width="28" d="M176 116 A72 72 0 0 0 32 116"/>
+    <path fill="none" stroke="#FFA81F" stroke-width="28" d="M32 116 A96 96 0 0 0 224 116"/>
+    <circle fill="#FFA81F" cx="224" cy="116" r="14.0"/>
+  </g>
+  <g id="wordmark" transform="translate(296 78) scale(1)" fill="none" stroke="#26191D" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+    <path transform="translate(0 0)" d="M10 10 V66 A24 24 0 0 0 34 90 H66 A24 24 0 0 0 90 66 V10"/>
+    <path transform="translate(0 0)" d="M50 10 V90"/>
+    <path transform="translate(116 0)" d="M90 50 A40 40 0 1 0 10 50 A40 40 0 1 0 90 50 Z"/>
+    <path transform="translate(116 0)" d="M90 10 V90"/>
+    <path transform="translate(230 0)" d="M10 10 V50 A40 40 0 0 0 90 50"/>
+    <path transform="translate(230 0)" d="M90 10 V110 A30 30 0 0 1 60 140 H24"/>
+    <path transform="translate(342 0)" d="M10 10 V140"/>
+    <path transform="translate(342 0)" d="M90 50 A40 40 0 1 0 10 50 A40 40 0 1 0 90 50 Z"/>
+    <path transform="translate(456 0)" d="M10 90 V10 L50 50 L90 10 V90"/>
+    <path transform="translate(572 0)" d="M10 50 H90 A40 40 0 1 0 78.28 78.28"/>
+    <path transform="translate(688 0)" d="M10 10 V90"/>
+    <path transform="translate(688 0)" d="M10 50 H36 L76 10"/>
+    <path transform="translate(688 0)" d="M36 50 L76 90"/>
+  </g>
+</svg>
