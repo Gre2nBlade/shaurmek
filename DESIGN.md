@@ -3,28 +3,30 @@ version: alpha
 name: "Shaurmek"
 description: "Design system for Shaurmek – shawarma inventory, batch expiry, stop-list, and hot-offers web app."
 colors:
-  primary: "#26191D"
-  background-canvas: "#FEFEFC"
-  surface-card: "#FFFFFF"
-  surface-muted: "#F6F5F1"
-  foreground-primary: "#2C2C2B"
-  foreground-secondary: "#5C5C58"
-  foreground-muted: "#8C8C86"
-  border-subtle: "#E8E6DF"
-  border-strong: "#D4D1C7"
+  primary: "#2B1F1B"
+  background-canvas: "#FAF5EA"
+  surface-card: "#FFFDF7"
+  surface-muted: "#F3ECE0"
+  foreground-primary: "#2D2620"
+  foreground-secondary: "#5E554B"
+  foreground-muted: "#8C8274"
+  border-subtle: "#E7DFCF"
+  border-strong: "#D2C7B2"
+  border-divider: "#C4B8A0"
+  border-header: "#D2C7B3"
   brand-amber: "#FFA81F"
   brand-tomato: "#F0432A"
   brand-herb: "#22A45D"
   brand-plum: "#7B2D8E"
-  brand-ink: "#26191D"
-  status-fresh: "#22A45D"
-  status-fresh-bg: "#EAF7F0"
-  status-expiring: "#D97706"
-  status-expiring-bg: "#FFF6E5"
-  status-critical: "#E5392A"
-  status-critical-bg: "#FDECEB"
-  status-expired: "#6B6B68"
-  status-expired-bg: "#F1F1EE"
+  brand-ink: "#2B1F1B"
+  status-fresh: "#1B7A43"
+  status-fresh-bg: "#E8F4E9"
+  status-expiring: "#A85B06"
+  status-expiring-bg: "#FDF2DA"
+  status-critical: "#C53022"
+  status-critical-bg: "#FCE9E4"
+  status-expired: "#6E675E"
+  status-expired-bg: "#EFEBE1"
 typography:
   sans:
     fontFamily: "Google Sans"
@@ -128,8 +130,8 @@ Design system for **Shaurmek** – an operational web application for monitoring
 
 ## Themes
 
-### 1. Clean Light (Default)
-Solid high-contrast surfaces (`background-canvas` + `surface-card`), crisp 1px borders (`border-subtle`), and zero backdrop blur overhead. Optimized for bright kitchen displays, POS cashiers, and dense inventory tables.
+### 1. Clean Light (Warm Night-Light)
+Solid high-contrast warm ivory surfaces (`background-canvas` `#FAF5EA` + `surface-card` `#FFFDF7`), crisp borders (`border-subtle` `#E7DFCF`, header/divider contrast borders), and zero backdrop blur overhead. Optimized for comfortable all-day reading on bright kitchen displays, POS cashiers, and dense inventory tables.
 
 ## Typography
 - **UI typeface**: Use `Google Sans` (`sans`) across navigation, headings, buttons, and labels, with system sans fallback.
@@ -138,7 +140,7 @@ Solid high-contrast surfaces (`background-canvas` + `surface-card`), crisp 1px b
 ## Layout
 - **Spacing scale**: Build all padding, gaps, and margins on a 4px/8px grid (`xs` through `xxxl`). Standard card padding is `lg` (16px) or `xl` (24px); compact table cells use `sm` (8px) vertical/`md` (12px) horizontal padding.
 - **Responsive breakpoints**: Align with Tailwind CSS defaults – `640px` (`sm`), `768px` (`md`), `1024px` (`lg`), `1280px` (`xl`), `1536px` (`2xl`).
-- **App Shell**: Fixed or floating left sidebar (`240px` desktop, collapsible drawer on mobile) + sticky topbar (`56px`–`64px`) + scrollable workspace (`max-w-[1440px]`).
+- **App Shell**: Fixed or floating left sidebar (`260px` desktop, collapsible bottom sheet on mobile) + sticky topbar (`56px`–`64px`) + scrollable workspace (`max-w-[1440px]`).
 
 ## Elevation & Depth
 - **Clean Light**: Separate layers primarily via `border-subtle` and restrained shadow steps (`0 1px 2px rgba(38, 25, 29, 0.04)` for cards; `0 8px 24px rgba(38, 25, 29, 0.08)` for popovers, drawers, and modals).
@@ -153,6 +155,9 @@ Solid high-contrast surfaces (`background-canvas` + `surface-card`), crisp 1px b
 ## Components
 - **Iconography**: Use [**Rune Icons**](https://github.com/Runeicons/runeicons) (`runeicons-react`) exclusively in **Normal (Outline)** style with a uniform `1.5px`–`1.75px` stroke width (`16px` inside buttons/badges, `20px` in navigation, `24px` in section headers).
 - **Buttons**: Minimum `40px` height (`44px` on cashier/touch screens) for comfortable tapping in kitchen conditions.
+- **Custom Select Dropdowns**: Use portal-rendered custom dropdown menus styled with `surface-card`, `border-strong`, `rounded.xl`, full keyboard navigation (`ArrowUp`, `ArrowDown`, `Enter`, `Escape`), and outside-click dismissal – avoid unstyled native browser `<select>` popups.
+- **Numeric Steppers**: Pair numeric fields with integrated `−`/`+` buttons, monospace `tabular-nums` alignment, unit suffixes, and mouse-wheel increment/decrement without scrolling the page.
+- **Mobile Gestures & Sheets**: Attach `1:1` pointer-driven swipe-to-dismiss gestures with rubber-band edge resistance and interruptible CSS transitions (swipe down on bottom sheets, swipe right on drawers and toasts), paired with backdrop click-outside and `Escape` dismissal.
 - **Status Badges & Expiry Bars**: Combine color + icon + text label (e.g., `"2ч 15м"` with `status-critical` badge and proportional remaining-TTL bar) – never rely on color alone.
 - **Stop-list Dish Cards**: Dimmed surface (`opacity-75`), disabled add action, and an explicit pill listing missing ingredients.
 
