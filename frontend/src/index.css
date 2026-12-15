@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #2b1f1b;
+  --color-background-canvas: #faf5ea;
+  --color-surface-card: #fffdf7;
+  --color-surface-muted: #f3ece0;
+  --color-foreground-primary: #2d2620;
+  --color-foreground-secondary: #5e554b;
+  --color-foreground-muted: #8c8274;
+  --color-border-subtle: #e7dfcf;
+  --color-border-strong: #d2c7b2;
+  --color-border-divider: #c4b8a0;
+  --color-border-header: #d2c7b3;
+  --color-brand-amber: #ffa81f;
+  --color-brand-tomato: #f0432a;
+  --color-brand-herb: #22a45d;
+  --color-brand-plum: #7b2d8e;
+  --color-brand-ink: #2b1f1b;
+  --color-status-fresh: #1b7a43;
+  --color-status-fresh-bg: #e8f4e9;
+  --color-status-expiring: #a85b06;
+  --color-status-expiring-bg: #fdf2da;
+  --color-status-critical: #c53022;
+  --color-status-critical-bg: #fce9e4;
+  --color-status-expired: #6e675e;
+  --color-status-expired-bg: #efebe1;
+
+  --font-sans: "Google Sans", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-xxl: 24px;
+  --radius-full: 9999px;
+
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 12px;
+  --spacing-lg: 16px;
+  --spacing-xl: 24px;
+  --spacing-xxl: 32px;
+  --spacing-xxxl: 48px;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-background-canvas);
+    color: var(--color-foreground-primary);
+  }
+}
+
+.font-mono,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+.table-scroll::-webkit-scrollbar-track {
+  margin: 0 12px;
+}
+::-webkit-scrollbar-thumb {
+  background: #d2c7b2;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #b8ac95;
+}
+
+/* Touch & gesture ergonomics (gestures skill) */
+.touch-press {
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), opacity 140ms ease;
+}
+.touch-press:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .touch-press {
+    transition: none;
+  }
+  .touch-press:active {
+    transform: none;
+  }
+}
