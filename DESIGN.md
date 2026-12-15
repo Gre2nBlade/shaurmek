@@ -1,7 +1,7 @@
 ---
 version: alpha
 name: "Shaurmek"
-description: "Design system for Shaurmek – shawarma inventory, batch expiry, stop-list, and hot-offers web app."
+description: "Дизайн-система веб-приложения «Шаурмек» – учёт остатков, сроков годности по ФЕФО, стоп-лист и горячие предложения."
 colors:
   primary: "#2B1F1B"
   background-canvas: "#FAF5EA"
@@ -114,54 +114,54 @@ components:
     padding: "0 12px"
 ---
 
-# Design System
+# Дизайн-система
 
-## Overview
-Design system for **Shaurmek** – an operational web application for monitoring shawarma kitchen inventory, batch expiration dates (FEFO), automatic stop-lists, and hot-offer dish recommendations. It pairs a calm, warm-neutral light workspace with high-clarity status coding derived from the Shaurmek brand palette (`logo/*.svg`).
+## Обзор
+Дизайн-система **«Шаурмек»** – операционного веб-приложения для контроля складских остатков шаурменной, сроков годности партий по принципу ФЕФО (*First Expired, First Out*), автоматического стоп-листа и рекомендаций приоритетных продаж («Горячих предложений»). Спокойная тёпло-кремовая светлая рабочая область сочетается с контрастной цветовой индикацией статусов на базе фирменной палитры (`logo/*.svg`). Полные десктопные и мобильные макеты ведутся в [макетах Figma](https://www.figma.com/design/Pt0keQz7qcOpRdqQMOBgt7/%D0%A8%D0%B0%D1%83%D1%80%D0%BC%D0%B5%D0%BA?node-id=0-1&t=H7nVz0sxUJawJW3c-1).
 
-## Colors
-- **Neutral canvas & cards**: Use `background-canvas` as the application backdrop and `surface-card` with `border-subtle` for operational panels, tables, and dish cards. Use `surface-muted` for secondary table headers, grouped toolbars, and inactive states.
-- **Brand accents**: `brand-ink` anchors primary CTA buttons and wordmarks; `brand-amber`, `brand-tomato`, `brand-herb`, and `brand-plum` come from the Shaurmek emblem and mark highlights, charts, and Hot Offers indicators.
-- **Warehouse & expiry semantics**: Pair foreground and tinted background tokens consistently across all screens:
-  - `FRESH`: `status-fresh` on `status-fresh-bg`
-  - `EXPIRING_SOON`: `status-expiring` on `status-expiring-bg`
-  - `CRITICAL`/`STOP-LIST`: `status-critical` on `status-critical-bg`
-  - `EXPIRED`/`DEPLETED`: `status-expired` on `status-expired-bg`
+## Цвета
+- **Нейтральный фон и карточки**: используйте `background-canvas` как основной фон приложения и `surface-card` с рамкой `border-subtle` для рабочих панелей, таблиц и карточек блюд. Токен `surface-muted` применяется для шапок таблиц, сгруппированных панелей фильтров и неактивных состояний.
+- **Фирменные акценты**: `brand-ink` закреплён за основными кнопками действий и логотипом; `brand-amber`, `brand-tomato`, `brand-herb` и `brand-plum` взяты из спиральной эмблемы «Шаурмек» и выделяют важные статусы, графики и индикаторы «Горячих предложений».
+- **Семантика склада и сроков годности**: на всех экранах строго сочетайте текстовый токен и соответствующий фоновый оттенок:
+  - `Свежее`: `status-fresh` на `status-fresh-bg`
+  - `Истекает скоро`: `status-expiring` на `status-expiring-bg`
+  - `Критично`/`Стоп-лист`: `status-critical` на `status-critical-bg`
+  - `Просрочено`/`Израсходовано`: `status-expired` на `status-expired-bg`
 
-## Themes
+## Темы
 
-### 1. Clean Light (Warm Night-Light)
-Solid high-contrast warm ivory surfaces (`background-canvas` `#FAF5EA` + `surface-card` `#FFFDF7`), crisp borders (`border-subtle` `#E7DFCF`, header/divider contrast borders), and zero backdrop blur overhead. Optimized for comfortable all-day reading on bright kitchen displays, POS cashiers, and dense inventory tables.
+### 1. Чистая светлая тема (тёплая палитра)
+Тёплые светлые поверхности с высоким контрастом (`background-canvas` `#FAF5EA` + `surface-card` `#FFFDF7`), чёткие границы (`border-subtle` `#E7DFCF`, усиленные разделители `border-divider`/`border-header`) без размытия фона. Тема рассчитана на комфортную работу в течение всей смены на экране кухни, кассе и в плотных складских таблицах.
 
-## Typography
-- **UI typeface**: Use `Google Sans` (`sans`) across navigation, headings, buttons, and labels, with system sans fallback.
-- **Tabular & technical data**: Use `JetBrains Mono` (`mono`) with `font-variant-numeric: tabular-nums` for ingredient quantities (`g`, `ml`, `pcs`), batch IDs, timestamps, and live expiry countdowns so columns align vertically during real-time updates.
+## Типографика
+- **Интерфейсный шрифт**: `Google Sans` (`sans`) для навигации, заголовков, кнопок и подписей с системным фолбэком без засечек.
+- **Табличные и технические данные**: `JetBrains Mono` (`mono`) с `font-variant-numeric: tabular-nums` для количеств ингредиентов (`г`, `мл`, `шт`), кодов поставок/партий/заказов (`#IN-`, `#LOT-`, `#ORD-`), времени и таймеров обратного отсчёта – чтобы цифры не скакали по ширине при обновлении.
 
-## Layout
-- **Spacing scale**: Build all padding, gaps, and margins on a 4px/8px grid (`xs` through `xxxl`). Standard card padding is `lg` (16px) or `xl` (24px); compact table cells use `sm` (8px) vertical/`md` (12px) horizontal padding.
-- **Responsive breakpoints**: Align with Tailwind CSS defaults – `640px` (`sm`), `768px` (`md`), `1024px` (`lg`), `1280px` (`xl`), `1536px` (`2xl`).
-- **App Shell**: Fixed or floating left sidebar (`260px` desktop, collapsible bottom sheet on mobile) + sticky topbar (`56px`–`64px`) + scrollable workspace (`max-w-[1440px]`).
+## Сетка и отступы
+- **Шкала отступов**: все внутренние и внешние отступы строятся по сетке `4px`/`8px` (`xs`–`xxxl`). Стандартные отступы карточек – `lg` (`16px`) или `xl` (`24px`); в компактных ячейках таблиц используется `sm` (`8px`) по вертикали и `md` (`12px`) по горизонтали.
+- **Брейкпоинты адаптивности**: соответствуют стандартам Tailwind CSS – `640px` (`sm`), `768px` (`md`), `1024px` (`lg`), `1280px` (`xl`), `1536px` (`2xl`).
+- **Каркас приложения**: фиксированная левая боковая панель на десктопе (`260px`) и нижняя навигационная панель с выдвижным меню «Ещё» на мобильных устройствах + липкая верхняя панель (`58px`–`64px`) + рабочая область (`max-w-[1440px]`).
 
-## Elevation & Depth
-- **Clean Light**: Separate layers primarily via `border-subtle` and restrained shadow steps (`0 1px 2px rgba(38, 25, 29, 0.04)` for cards; `0 8px 24px rgba(38, 25, 29, 0.08)` for popovers, drawers, and modals).
+## Глубина и тени
+- **Чистая светлая тема**: слои разделяются в первую очередь границами `border-subtle`/`border-strong` и сдержанными тенями (`0 1px 2px rgba(38, 25, 29, 0.04)` для карточек; `0 8px 24px rgba(38, 25, 29, 0.08)` для выпадающих списков, шторок и модальных окон).
 
-## Shapes
-- **Consistent corner hierarchy**:
-  - Inputs, select controls, and status tags: `rounded.md` (`10px`) or `rounded.sm` (`6px`) for compact badges.
-  - Primary and secondary buttons: `rounded.lg` (`12px`).
-  - Dashboard cards, dish cards, and modal panels: `rounded.xl` (`16px`).
-  - Floating toolbars, popovers, and pill switches: `rounded.xxl` (`24px`) or `rounded.full` (`9999px`).
+## Формы и скругления
+- **Единая иерархия радиусов**:
+  - Поля ввода, выпадающие списки и теги статусов: `rounded.md` (`10px`) или `rounded.sm` (`6px`) для компактных бейджей.
+  - Основные и второстепенные кнопки: `rounded.lg` (`12px`).
+  - Карточки дашборда, блюда и модальные окна: `rounded.xl` (`16px`).
+  - Плавающие панели, поповеры и переключатели-пилюли: `rounded.xxl` (`24px`) или `rounded.full` (`9999px`).
 
-## Components
-- **Iconography**: Use [**Rune Icons**](https://github.com/Runeicons/runeicons) (`runeicons-react`) exclusively in **Normal (Outline)** style with a uniform `1.5px`–`1.75px` stroke width (`16px` inside buttons/badges, `20px` in navigation, `24px` in section headers).
-- **Buttons**: Minimum `40px` height (`44px` on cashier/touch screens) for comfortable tapping in kitchen conditions.
-- **Custom Select Dropdowns**: Use portal-rendered custom dropdown menus styled with `surface-card`, `border-strong`, `rounded.xl`, full keyboard navigation (`ArrowUp`, `ArrowDown`, `Enter`, `Escape`), and outside-click dismissal – avoid unstyled native browser `<select>` popups.
-- **Numeric Steppers**: Pair numeric fields with integrated `−`/`+` buttons, monospace `tabular-nums` alignment, unit suffixes, and mouse-wheel increment/decrement without scrolling the page.
-- **Mobile Gestures & Sheets**: Attach `1:1` pointer-driven swipe-to-dismiss gestures with rubber-band edge resistance and interruptible CSS transitions (swipe down on bottom sheets, swipe right on drawers and toasts), paired with backdrop click-outside and `Escape` dismissal.
-- **Status Badges & Expiry Bars**: Combine color + icon + text label (e.g., `"2ч 15м"` with `status-critical` badge and proportional remaining-TTL bar) – never rely on color alone.
-- **Stop-list Dish Cards**: Dimmed surface (`opacity-75`), disabled add action, and an explicit pill listing missing ingredients.
+## Компоненты
+- **Иконки**: используются [**Rune Icons**](https://github.com/Runeicons/runeicons) (`runeicons-react`) исключительно в стиле **Normal (Outline)** с единой толщиной штриха `1.5px`–`1.75px` (`16px` в кнопках и бейджах, `20px` в навигации, `24px` в заголовках секций).
+- **Кнопки**: минимальная высота `40px` (`44px` на кассовых и сенсорных экранах) для удобного нажатия на кухне.
+- **Кастомные выпадающие списки**: меню рендерятся через портал в стиле `surface-card` с рамкой `border-strong`, радиусом `rounded.xl`, поддержкой клавиатуры (`ArrowUp`, `ArrowDown`, `Enter`, `Escape`) и закрытием по клику снаружи – без системных `<select>` браузера.
+- **Числовые поля со степперами**: объединяют кнопки `−`/`+`, выравнивание `tabular-nums`, единицу измерения и изменение значения прокруткой колёсика мыши без скролла всей страницы.
+- **Мобильные жесты и шторки**: на сенсорных экранах шторки уведомлений, меню «Ещё», модальные окна (свайп вниз) и всплывающие тосты (свайп в любую из 4 сторон) отслеживают палец `1:1` через прямой `transform` с жёстким сопротивлением на краях и прерываемыми CSS-переходами, а также закрываются нажатием на фон или `Escape`.
+- **Бейджи сроков и шкалы остатка**: всегда сочетайте цвет, иконку или текстовую метку (например, `"2ч 15м"` с бейджем `status-critical` и полосой остатка) – никогда не передавайте критичность только цветом.
+- **Карточки блюд в стоп-листе**: приглушённый фон (`opacity-80`), неактивная кнопка заказа и явная метка с перечислением недостающих ингредиентов.
 
-## Do's and Don'ts
-- **Do** keep numeric stock quantities and expiry countdowns in `tabular-nums` on solid high-contrast surfaces.
-- **Don't** mix Rune Icons styles (`Fill`, `Duotone`, `Pixelated`, `Glass`) with `Normal/Outline` in the main UI.
-- **Don't** communicate expiry or stop-list state by color alone without a text label or icon.
+## Рекомендации и ограничения
+- **Делать**: всегда отображать числовые остатки и таймеры с `tabular-nums` на контрастных непрозрачных поверхностях, а горизонтальную прокрутку таблиц ограничивать строго внутри скруглённой рамки.
+- **Не делать**: не смешивать разные начертания иконок (`Fill`, `Duotone`, `Pixelated`, `Glass`) со стилем `Normal/Outline` в основном интерфейсе.
+- **Не делать**: не обозначать просрочку или стоп-лист одним цветом без текста или иконки.

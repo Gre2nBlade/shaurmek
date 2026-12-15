@@ -84,6 +84,7 @@ npm run dev
 - [Техническая спецификация](docs/TECH_SPEC.md)
 - [Правила Git и формат коммитов](docs/GIT_RULES.md)
 - [Дизайн-система (`DESIGN.md`)](DESIGN.md)
+- [Макеты интерфейса в Figma](https://www.figma.com/design/Pt0keQz7qcOpRdqQMOBgt7/%D0%A8%D0%B0%D1%83%D1%80%D0%BC%D0%B5%D0%BA?node-id=0-1&t=H7nVz0sxUJawJW3c-1)
 
 ---
 
