@@ -232,14 +232,16 @@
   - Иконки: [Rune Icons](https://github.com/Runeicons/runeicons) (`runeicons-react`, стиль **Normal/Outline**);
   - Тема оформления: светлая тема (**Clean Light**);
   - Интеграция с Backend: изолированный API-слой (`src/api/`) с базовым адресом из переменной окружения `VITE_API_URL`, локальным mock-режимом на период параллельной разработки и подключением к real-time потоку через WebSocket или SSE (`/api/v1/events`).
-- **Backend (в разработке, ориентировочно Python + FastAPI)**: финальный стек выбирается бэкенд-разработчиком (основной кандидат – Python/FastAPI).
-- **База данных**: рекомендуется PostgreSQL 16+ (строгая ACID-транзакционность, `SELECT ... FOR UPDATE` для FEFO-списаний, агрегации журнала и партий).
-- **Инфраструктура**: Docker & Docker Compose (Backend, Frontend, БД, опционально Prometheus + Grafana), деплой по публичной ссылке.
+- **Backend (реализовано)**: Python 3.12 + FastAPI + SQLAlchemy 2 + Alembic + JWT-авторизация (HS256, роли `MANAGER`/`CASHIER`).
+- **База данных**: PostgreSQL 16+ (ACID-транзакции, `SELECT ... FOR UPDATE` для FEFO-списаний, агрегации журнала и партий) или SQLite для быстрого локального запуска.
+- **Инфраструктура**: Docker & Docker Compose (PostgreSQL, FastAPI API, Frontend Nginx), деплой по публичной ссылке.
 
 ### 5.2. Основные эндпоинты REST API (`/api/v1`)
 
 | Группа | Метод и путь | Назначение |
 | :--- | :--- | :--- |
+| **Авторизация** | `POST /auth/login`, `GET /auth/me` | Вход по логину/паролю (JWT) и профиль текущего сотрудника. |
+| | `GET/POST /auth/users` | Список и создание сотрудников (только `MANAGER`). |
 | **Поставки** | `POST /supplies` | Регистрация новой поставки и создание партий + записей `SUPPLY_IN`. |
 | | `GET /supplies` | Список поставок с пагинацией и фильтрацией по дате. |
 | **Склад и журнал** | `GET /inventory/summary` | Суммаризация остатков по продуктам (годные, истекающие, просрочка). |
