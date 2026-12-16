@@ -12,11 +12,21 @@ output/
 .env.local
 .env.*.local
 
-# Dependencies & build outputs
+# Dependencies & build outputs (Frontend/Node)
 node_modules/
 dist/
 build/
 coverage/
+
+# Python/Backend
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.db
+*.sqlite3
+*.egg-info/
 
 # OS & IDE files
 .DS_Store
@@ -27,3 +37,4 @@ Thumbs.db
 # Local handoff notes & design archives
 *.local.md
 *.zip
+.vite/
