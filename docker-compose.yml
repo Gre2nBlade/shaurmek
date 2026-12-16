@@ -1,0 +1,53 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: shaurmek
+      POSTGRES_PASSWORD: shaurmek
+      POSTGRES_DB: shaurmek
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shaurmek -d shaurmek"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://shaurmek:shaurmek@db:5432/shaurmek
+      CORS_ORIGINS: http://localhost:5173,http://localhost:8080,http://localhost
+      SEED_ON_START: "true"
+      BACKGROUND_WORKERS: "true"
+      JWT_SECRET: shaurmek-dev-secret-change-in-prod
+      JWT_EXPIRE_MINUTES: "720"
+      DEFAULT_MANAGER_PASSWORD: ${DEFAULT_MANAGER_PASSWORD:-manager123}
+      DEFAULT_CASHIER_PASSWORD: ${DEFAULT_CASHIER_PASSWORD:-cashier123}
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ""
+        VITE_USE_MOCKS: "false"
+        VITE_ENABLE_SIMULATOR: "true"
+        VITE_ENABLE_DEMO_LOGIN: ${VITE_ENABLE_DEMO_LOGIN:-true}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+
+volumes:
+  pgdata:

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">Шаурмек – спираль</title>
+  <g id="symbol">
+    <circle fill="#7B2D8E" cx="128" cy="116" r="14.0"/>
+    <path fill="none" stroke="#7B2D8E" stroke-width="28" d="M128 116 A24 24 0 0 0 80 116"/>
+    <path fill="none" stroke="#22A45D" stroke-width="28" d="M80 116 A48 48 0 0 0 176 116"/>
+    <path fill="none" stroke="#F0432A" stroke-width="28" d="M176 116 A72 72 0 0 0 32 116"/>
+    <path fill="none" stroke="#FFA81F" stroke-width="28" d="M32 116 A96 96 0 0 0 224 116"/>
+    <circle fill="#FFA81F" cx="224" cy="116" r="14.0"/>
+  </g>
+</svg>

@@ -1,0 +1,100 @@
+#!/bin/sh
+# Проверка формата сообщения коммита по правилам из docs/GIT_RULES.md
+
+MSG_FILE="$1"
+
+if [ -z "$MSG_FILE" ] || [ ! -f "$MSG_FILE" ]; then
+  echo "Ошибка: не передан файл сообщения коммита." >&2
+  exit 1
+fi
+
+if command -v node >/dev/null 2>&1; then
+  node - "$MSG_FILE" <<'EOF'
+const fs = require("fs");
+
+const filePath = process.argv[2];
+const raw = fs.readFileSync(filePath, "utf8");
+const lines = raw
+  .replace(/\r\n/g, "\n")
+  .split("\n")
+  .filter((line) => !line.startsWith("#"));
+
+while (lines.length > 0 && lines[lines.length - 1].trim() === "") {
+  lines.pop();
+}
+
+if (lines.length === 0) {
+  console.error("✖ Сообщение коммита не может быть пустым.");
+  process.exit(1);
+}
+
+const header = lines[0];
+
+// Пропускаем служебные коммиты Git
+if (/^(Merge |Revert |fixup! |squash! )/.test(header)) {
+  process.exit(0);
+}
+
+const errors = [];
+const prefixMatch = header.match(/^(feat|fix|docs|test|chore|refactor|perf|style|ci): (.+)$/);
+
+if (!prefixMatch) {
+  errors.push(
+    "Заголовок должен начинаться с префикса: feat, fix, docs, test, chore, refactor, perf, style или ci (формат: `<префикс>: <суть>`)."
+  );
+} else {
+  const subject = prefixMatch[2];
+  if (/^[А-ЯЁA-Z]/.test(subject)) {
+    errors.push("После двоеточия и пробела текст должен начинаться со строчной (маленькой) буквы.");
+  }
+}
+
+const charLen = [...header].length;
+if (charLen > 60) {
+  errors.push(`Длина заголовка ${charLen} симв. (максимум 60 символов).`);
+}
+
+if (header.endsWith(".")) {
+  errors.push("Не ставьте точку в конце заголовка.");
+}
+
+if (lines.length > 1 && lines[1].trim() !== "") {
+  errors.push("Между заголовком и подробным описанием должна быть пустая строка.");
+}
+
+if (errors.length > 0) {
+  console.error("\n✖ Коммит отклонён: сообщение не соответствует правилам docs/GIT_RULES.md\n");
+  for (const err of errors) {
+    console.error(`  - ${err}`);
+  }
+  console.error("\nПримеры правильных коммитов:");
+  console.error("  docs: обновить инструкцию по запуску проекта в README");
+  console.error("  feat: добавить списание партий по алгоритму FEFO\n");
+  process.exit(1);
+}
+EOF
+  exit $?
+fi
+
+# Fallback для сред без Node.js
+FIRST_LINE=$(grep -v '^#' "$MSG_FILE" | head -n 1 | tr -d '\r')
+case "$FIRST_LINE" in
+  Merge\ *|Revert\ *|fixup!\ *|squash!\ *) exit 0 ;;
+esac
+
+if ! printf '%s\n' "$FIRST_LINE" | grep -Eq '^(feat|fix|docs|test|chore|refactor|perf|style|ci): [^[:space:]]'; then
+  echo "✖ Коммит отклонён: неверный префикс. Допустимы: feat, fix, docs, test, chore, refactor, perf, style, ci." >&2
+  exit 1
+fi
+
+case "$FIRST_LINE" in
+  *.) echo "✖ Коммит отклонён: не ставьте точку в конце заголовка." >&2; exit 1 ;;
+esac
+
+SECOND_LINE=$(grep -v '^#' "$MSG_FILE" | sed -n '2p' | tr -d '\r')
+if [ -n "$SECOND_LINE" ]; then
+  echo "✖ Коммит отклонён: между заголовком и телом коммита должна быть пустая строка." >&2
+  exit 1
+fi
+
+exit 0
