@@ -24,9 +24,33 @@ def fresh_db():
     yield
 
 
+def api(path: str) -> str:
+    return "/api/v1" + path
+
+
+def _login_headers(c: TestClient, username: str, password: str) -> dict[str, str]:
+    resp = c.post(api("/auth/login"), json={"username": username, "password": password})
+    assert resp.status_code == 200, resp.text
+    return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+
+@pytest.fixture
+def anon_client():
+    with TestClient(app) as c:
+        yield c
+
+
 @pytest.fixture
 def client():
     with TestClient(app) as c:
+        c.headers.update(_login_headers(c, "manager", "manager123"))
+        yield c
+
+
+@pytest.fixture
+def cashier_client():
+    with TestClient(app) as c:
+        c.headers.update(_login_headers(c, "cashier", "cashier123"))
         yield c
 
 
@@ -35,10 +59,6 @@ def seeded(client):
     with SessionLocal() as db:
         seed_demo(db)
     return client
-
-
-def api(path: str) -> str:
-    return "/api/v1" + path
 
 
 @pytest.fixture

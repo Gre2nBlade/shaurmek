@@ -9,10 +9,11 @@ from app.db import get_db
 from app.models import Supply
 from app.routers.common import to_utc
 from app.schemas import Page, SupplyIn, SupplyOut
+from app.security import require_manager
 from app.services import inventory
 from app.services.uow import commit
 
-router = APIRouter(prefix="/supplies", tags=["Поставки"])
+router = APIRouter(prefix="/supplies", tags=["Поставки"], dependencies=[Depends(require_manager)])
 
 
 @router.post("", response_model=SupplyOut, status_code=201)

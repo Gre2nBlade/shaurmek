@@ -1,17 +1,19 @@
 import asyncio
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
 from app.config import settings
 from app.events import EVENT_TYPES, bus
+from app.models import User
+from app.security import get_current_user_sse
 
 router = APIRouter(tags=["Real-time"])
 
 
 @router.get("/events", response_class=StreamingResponse,
             description="Server-Sent Events. Типы событий: " + ", ".join(EVENT_TYPES))
-async def events(request: Request):
+async def events(request: Request, _: User = Depends(get_current_user_sse)):
     queue = bus.subscribe()
 
     async def stream():

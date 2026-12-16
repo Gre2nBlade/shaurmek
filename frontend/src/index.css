@@ -97,3 +97,12 @@
     transform: none;
   }
 }
+
+button:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.touch-press:disabled:active {
+  transform: none;
+}

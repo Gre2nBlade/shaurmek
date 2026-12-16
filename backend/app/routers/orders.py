@@ -13,10 +13,11 @@ from app.errors import AppError
 from app.models import Order, OrderStatus
 from app.routers.common import to_utc
 from app.schemas import InsufficientStockOut, OrderIn, OrderOut, Page
+from app.security import get_current_user
 from app.services import orders as svc
 from app.services.uow import commit
 
-router = APIRouter(prefix="/orders", tags=["Заказы"])
+router = APIRouter(prefix="/orders", tags=["Заказы"], dependencies=[Depends(get_current_user)])
 
 
 @router.post("", response_model=OrderOut, status_code=201,

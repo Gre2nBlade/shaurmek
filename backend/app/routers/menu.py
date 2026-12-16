@@ -4,10 +4,11 @@ from sqlalchemy.orm import Session
 from app import clock
 from app.db import get_db
 from app.schemas import HotOfferOut, StoplistItem
+from app.security import get_current_user
 from app.services.hot_offers import compute_hot_offers
 from app.services.stoplist import stoplist_items
 
-router = APIRouter(tags=["Стоп-лист и меню"])
+router = APIRouter(tags=["Стоп-лист и меню"], dependencies=[Depends(get_current_user)])
 
 
 @router.get("/stoplist", response_model=list[StoplistItem])

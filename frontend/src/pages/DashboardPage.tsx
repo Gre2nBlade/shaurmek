@@ -12,6 +12,7 @@ import { EmptyState } from '../components/modals/EmptyState';
 
 export const DashboardPage: React.FC = () => {
   const {
+    isManager,
     nowMs,
     connectionMode,
     products,
@@ -283,21 +284,23 @@ export const DashboardPage: React.FC = () => {
               </h2>
               <p className="text-[13px] text-foreground-secondary">Ингредиенты ниже минимального порога</p>
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                openNewSupply(
-                  reorderSuggestions.map((r) => ({
-                    productId: r.product.id,
-                    quantity: r.recommendedQty,
-                    shelfLifeHours: r.product.defaultShelfLifeHours,
-                  }))
-                )
-              }
-              className="inline-flex items-center justify-center h-[40px] px-md rounded-lg bg-primary text-surface-card text-[14px] font-semibold hover:opacity-90 cursor-pointer"
-            >
-              Создать поставку
-            </button>
+            {isManager && (
+              <button
+                type="button"
+                onClick={() =>
+                  openNewSupply(
+                    reorderSuggestions.map((r) => ({
+                      productId: r.product.id,
+                      quantity: r.recommendedQty,
+                      shelfLifeHours: r.product.defaultShelfLifeHours,
+                    }))
+                  )
+                }
+                className="inline-flex items-center justify-center h-[40px] px-md rounded-lg bg-primary text-surface-card text-[14px] font-semibold hover:opacity-90 cursor-pointer"
+              >
+                Создать поставку
+              </button>
+            )}
           </header>
 
           {reorderSuggestions.length === 0 ? (

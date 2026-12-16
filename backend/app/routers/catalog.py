@@ -8,8 +8,9 @@ from sqlalchemy.orm import Session
 from app import clock
 from app.db import get_db
 from app.errors import AppError
-from app.models import Dish, DishIngredient, Product
+from app.models import Dish, DishIngredient, Product, User
 from app.schemas import DishIn, DishOut, DishPatch, ProductIn, ProductOut, ProductPatch
+from app.security import get_current_user, require_manager
 from app.services.stoplist import compute_availability
 from app.services.uow import commit
 
@@ -18,12 +19,12 @@ dishes_router = APIRouter(prefix="/dishes", tags=["Справочники"])
 
 
 @products_router.get("", response_model=list[ProductOut])
-def list_products(db: Session = Depends(get_db)):
+def list_products(_: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return db.scalars(select(Product).order_by(Product.name)).all()
 
 
 @products_router.post("", response_model=ProductOut, status_code=201)
-def create_product(body: ProductIn, db: Session = Depends(get_db)):
+def create_product(body: ProductIn, _: User = Depends(require_manager), db: Session = Depends(get_db)):
     if db.scalar(select(Product.id).where(Product.sku == body.sku)):
         raise AppError(409, "SKU_EXISTS", f"Продукт с SKU {body.sku} уже существует")
     p = Product(**body.model_dump(), created_at=clock.now())
@@ -33,7 +34,7 @@ def create_product(body: ProductIn, db: Session = Depends(get_db)):
 
 
 @products_router.patch("/{product_id}", response_model=ProductOut)
-def patch_product(product_id: UUID, body: ProductPatch, db: Session = Depends(get_db)):
+def patch_product(product_id: UUID, body: ProductPatch, _: User = Depends(require_manager), db: Session = Depends(get_db)):
     p = db.get(Product, product_id)
     if not p:
         raise AppError(404, "PRODUCT_NOT_FOUND", "Продукт не найден")
@@ -69,13 +70,13 @@ def _check_ingredients(db: Session, ingredients) -> None:
 
 
 @dishes_router.get("", response_model=list[DishOut])
-def list_dishes(db: Session = Depends(get_db)):
+def list_dishes(_: User = Depends(get_current_user), db: Session = Depends(get_db)):
     servings = _servings(db)
     return [_dish_out(d, servings) for d in db.scalars(select(Dish).order_by(Dish.name))]
 
 
 @dishes_router.post("", response_model=DishOut, status_code=201)
-def create_dish(body: DishIn, db: Session = Depends(get_db)):
+def create_dish(body: DishIn, _: User = Depends(require_manager), db: Session = Depends(get_db)):
     _check_ingredients(db, body.ingredients)
     d = Dish(name=body.name, description=body.description, price=body.price, is_active=body.is_active,
              created_at=clock.now())
@@ -87,7 +88,7 @@ def create_dish(body: DishIn, db: Session = Depends(get_db)):
 
 
 @dishes_router.patch("/{dish_id}", response_model=DishOut)
-def patch_dish(dish_id: UUID, body: DishPatch, db: Session = Depends(get_db)):
+def patch_dish(dish_id: UUID, body: DishPatch, _: User = Depends(require_manager), db: Session = Depends(get_db)):
     d = db.get(Dish, dish_id)
     if not d:
         raise AppError(404, "DISH_NOT_FOUND", "Блюдо не найдено")

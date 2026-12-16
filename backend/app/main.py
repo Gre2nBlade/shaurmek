@@ -9,8 +9,8 @@ from app import clock
 from app.config import settings
 from app.db import SessionLocal
 from app.errors import AppError, app_error_handler
-from app.routers import catalog, events, insights, inventory, menu, orders, simulator, supplies
-from app.seed import try_seed
+from app.routers import auth, catalog, events, insights, inventory, menu, orders, simulator, supplies
+from app.seed import try_seed, try_seed_users
 from app.services import expiry
 from app.services.derived import refresh_derived
 from app.services.uow import commit
@@ -35,6 +35,7 @@ async def ticker_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    await asyncio.to_thread(try_seed_users)
     if settings.seed_on_start:
         await asyncio.to_thread(try_seed)
     tasks = []
@@ -52,8 +53,8 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allo
 app.add_exception_handler(AppError, app_error_handler)
 
 api = APIRouter(prefix=settings.api_prefix)
-for r in (supplies.router, inventory.router, catalog.products_router, catalog.dishes_router, orders.router,
-          menu.router, insights.router, simulator.router, events.router):
+for r in (auth.router, supplies.router, inventory.router, catalog.products_router, catalog.dishes_router,
+          orders.router, menu.router, insights.router, simulator.router, events.router):
     api.include_router(r)
 
 

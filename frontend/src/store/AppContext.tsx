@@ -1,7 +1,16 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ApiError, USE_MOCKS, apiClient, normalizeBatchCode } from '../api/client';
+import {
+  ApiError,
+  USE_MOCKS,
+  apiClient,
+  getAuthToken,
+  normalizeBatchCode,
+  setAuthToken,
+  setUnauthorizedHandler,
+} from '../api/client';
 import { createInitialSeed } from '../data/mockSeed';
 import type {
+  AuthUser,
   Batch,
   Dish,
   DishAvailability,
@@ -135,6 +144,12 @@ export function getAutoShiftByTime(ms: number): ShiftPreset {
 export type ConnectionMode = 'demo' | 'online' | 'offline';
 
 interface AppContextValue {
+  currentUser: AuthUser | null;
+  authChecking: boolean;
+  isManager: boolean;
+  login: (username: string, password: string) => Promise<void>;
+  logout: () => void;
+  updateCurrentUser: (user: AuthUser) => void;
   nowMs: number;
   connectionMode: ConnectionMode;
   activeShift: ShiftPreset;
@@ -167,6 +182,8 @@ interface AppContextValue {
   setSimulatorOpen: (v: boolean) => void;
   mobileMoreOpen: boolean;
   setMobileMoreOpen: (v: boolean) => void;
+  accountSettingsOpen: boolean;
+  setAccountSettingsOpen: (v: boolean) => void;
   // Simulator
   simulatorRunning: boolean;
   simulatorSpeed: 1 | 10 | 60;
@@ -183,6 +200,7 @@ interface AppContextValue {
   saveDish: (dish: Dish) => Promise<Dish | undefined>;
   acknowledgeAlert: (id: string) => void;
   acknowledgeAllAlerts: () => void;
+  pushToast: (variant: ToastItem['variant'], message: string) => void;
   dismissToast: (id: string) => void;
 }
 
@@ -202,6 +220,9 @@ function stepMinutesToSpeed(stepMinutes: number): 1 | 10 | 60 {
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [initial] = useState(() => (USE_MOCKS ? createInitialSeed(Date.now()) : null));
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
+  const isManager = currentUser?.role === 'MANAGER';
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [products, setProducts] = useState<Product[]>(initial?.products ?? []);
   const [dishes, setDishes] = useState<Dish[]>(initial?.dishes ?? []);
@@ -219,6 +240,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [simulatorOpen, setSimulatorOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
 
   const [simulatorRunning, setSimulatorRunning] = useState(USE_MOCKS);
   const [simulatorSpeed, setSimulatorSpeedState] = useState<1 | 10 | 60>(1);
@@ -254,6 +276,116 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         : `Смена по времени: ${nextShift.label} (${nextShift.hours})`,
     );
   }, [shiftMode, nowMs, pushToast]);
+
+  const login = useCallback(
+    async (username: string, password: string) => {
+      const normalized = username.trim().toLowerCase();
+      if (USE_MOCKS) {
+        let demoUser: AuthUser | null = null;
+        if (normalized === 'manager' && password === 'manager123') {
+          demoUser = { id: 'demo-manager', username: 'manager', fullName: 'Анна Соколова', role: 'MANAGER', isActive: true };
+        } else if (normalized === 'cashier' && password === 'cashier123') {
+          demoUser = { id: 'demo-cashier', username: 'cashier', fullName: 'Дмитрий Орлов', role: 'CASHIER', isActive: true };
+        }
+        if (!demoUser) {
+          throw new Error('Неверный логин или пароль');
+        }
+        try {
+          localStorage.setItem('shaurmek_mock_user', JSON.stringify(demoUser));
+        } catch {
+          // ignore storage quota errors
+        }
+        setCurrentUser(demoUser);
+        pushToast('success', `Добро пожаловать, ${demoUser.fullName}`);
+        return;
+      }
+
+      const res = await apiClient.login(normalized, password);
+      setCurrentUser(res.user);
+      pushToast('success', `Добро пожаловать, ${res.user.fullName}`);
+    },
+    [pushToast]
+  );
+
+  const logout = useCallback(() => {
+    setAuthToken(null);
+    try {
+      localStorage.removeItem('shaurmek_mock_user');
+    } catch {
+      // ignore storage errors
+    }
+    setCurrentUser(null);
+    setAlertsOpen(false);
+    setSimulatorOpen(false);
+    setNewSupplyOpen(false);
+    setWriteOffBatchId(null);
+    setMobileMoreOpen(false);
+    setAccountSettingsOpen(false);
+    pushToast('warning', 'Вы вышли из системы');
+  }, [pushToast]);
+
+  const updateCurrentUser = useCallback((user: AuthUser) => {
+    setCurrentUser(user);
+    if (USE_MOCKS) {
+      try {
+        localStorage.setItem('shaurmek_mock_user', JSON.stringify(user));
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+  }, []);
+
+  // Restore session and subscribe to global 401 unauthorized events
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setCurrentUser(null);
+      setAlertsOpen(false);
+      setSimulatorOpen(false);
+      setNewSupplyOpen(false);
+      setWriteOffBatchId(null);
+      setMobileMoreOpen(false);
+      setAccountSettingsOpen(false);
+      pushToast('warning', 'Сессия истекла, выполните вход повторно');
+    });
+
+    if (USE_MOCKS) {
+      try {
+        const raw = localStorage.getItem('shaurmek_mock_user');
+        if (raw) {
+          setCurrentUser(JSON.parse(raw) as AuthUser);
+        }
+      } catch {
+        // ignore invalid stored mock user
+      }
+      setAuthChecking(false);
+      return () => setUnauthorizedHandler(null);
+    }
+
+    const token = getAuthToken();
+    if (!token) {
+      setAuthChecking(false);
+      return () => setUnauthorizedHandler(null);
+    }
+
+    let cancelled = false;
+    apiClient
+      .getMe()
+      .then((user) => {
+        if (!cancelled) setCurrentUser(user);
+      })
+      .catch(() => {
+        setAuthToken(null);
+        if (!cancelled) setCurrentUser(null);
+      })
+      .finally(() => {
+        if (!cancelled) setAuthChecking(false);
+      });
+
+    return () => {
+      cancelled = true;
+      setUnauthorizedHandler(null);
+    };
+  }, [pushToast]);
 
   // Prune acknowledged alerts when drawer closes so next open starts clean
   useEffect(() => {
@@ -308,22 +440,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const refreshFromBackend = useCallback(
     async (withSkeleton = false) => {
-      if (USE_MOCKS) return;
+      if (USE_MOCKS || !currentUser) return;
       if (withSkeleton) setIsLoadingSkeleton(true);
       try {
+        const managerMode = currentUser.role === 'MANAGER';
         const [health, prods, dsh, sups, movs, ords, simStatus] = await Promise.all([
           apiClient.getHealth(),
           apiClient.getProducts(),
           apiClient.getDishes(),
-          apiClient.getSupplies(),
+          managerMode ? apiClient.getSupplies() : Promise.resolve([] as Supply[]),
           apiClient.getMovements(),
           apiClient.getOrders(),
-          apiClient.getSimulatorStatus(),
+          managerMode ? apiClient.getSimulatorStatus() : Promise.resolve(null),
         ]);
 
         const supplyMap = new Map(sups.map((s) => [s.id, s.supplyNumber]));
         const bts = await apiClient.getBatches(supplyMap);
-        const serverNowMs = new Date(simStatus.virtualNow || health.time).getTime();
+        const serverNowMs = new Date(simStatus?.virtualNow || health.time).getTime();
 
         setProducts(prods);
         setDishes(dsh);
@@ -332,8 +465,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setMovements(movs);
         setOrders(ords);
         setNowMs(Number.isFinite(serverNowMs) ? serverNowMs : Date.now());
-        setSimulatorRunning(simStatus.running);
-        setSimulatorSpeedState(stepMinutesToSpeed(simStatus.stepMinutes));
+        if (simStatus) {
+          setSimulatorRunning(simStatus.running);
+          setSimulatorSpeedState(stepMinutesToSpeed(simStatus.stepMinutes));
+        }
         setConnectionMode('online');
         syncBatchAlerts(prods, bts, Number.isFinite(serverNowMs) ? serverNowMs : Date.now());
       } catch (err) {
@@ -348,13 +483,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (withSkeleton) setIsLoadingSkeleton(false);
       }
     },
-    [pushToast, syncBatchAlerts]
+    [currentUser, pushToast, syncBatchAlerts]
   );
 
   // Initial load + SSE live stream when connected to FastAPI
   useEffect(() => {
     if (USE_MOCKS) {
       setConnectionMode('demo');
+      return;
+    }
+    if (!currentUser) {
       return;
     }
 
@@ -428,7 +566,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsub();
       if (refreshTimerRef.current) window.clearTimeout(refreshTimerRef.current);
     };
-  }, [pushToast, refreshFromBackend]);
+  }, [currentUser, pushToast, refreshFromBackend]);
 
   // Optimized simulation clock in mock mode
   useEffect(() => {
@@ -1152,6 +1290,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const value = useMemo<AppContextValue>(
     () => ({
+      currentUser,
+      authChecking,
+      isManager,
+      login,
+      logout,
+      updateCurrentUser,
       nowMs,
       connectionMode,
       activeShift,
@@ -1183,6 +1327,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setSimulatorOpen,
       mobileMoreOpen,
       setMobileMoreOpen,
+      accountSettingsOpen,
+      setAccountSettingsOpen,
       simulatorRunning,
       simulatorSpeed,
       toggleSimulator,
@@ -1197,9 +1343,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       saveDish,
       acknowledgeAlert,
       acknowledgeAllAlerts,
+      pushToast,
       dismissToast,
     }),
     [
+      currentUser,
+      authChecking,
+      isManager,
+      login,
+      logout,
+      updateCurrentUser,
       nowMs,
       connectionMode,
       activeShift,
@@ -1227,6 +1380,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       alertsOpen,
       simulatorOpen,
       mobileMoreOpen,
+      accountSettingsOpen,
       simulatorRunning,
       simulatorSpeed,
       toggleSimulator,
@@ -1241,6 +1395,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       saveDish,
       acknowledgeAlert,
       acknowledgeAllAlerts,
+      pushToast,
       dismissToast,
     ]
   );

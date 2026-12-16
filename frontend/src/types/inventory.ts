@@ -225,6 +225,16 @@ export interface LiveForecastOut {
   ingredients: LiveIngredientForecast[];
 }
 
+export type UserRole = 'MANAGER' | 'CASHIER';
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  fullName: string;
+  role: UserRole;
+  isActive: boolean;
+}
+
 export interface BackendSimulatorStatus {
   running: boolean;
   stepsDone: number;

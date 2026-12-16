@@ -9,9 +9,11 @@ import {
   IconDashboard,
   IconFlame,
   IconInventory,
+  IconLogout,
   IconMoreDots,
   IconOrders,
   IconPlus,
+  IconSettings,
   IconSupplies,
   ShaurmekLogo,
 } from '../icons/AppIcons';
@@ -20,17 +22,18 @@ import { WriteOffModal } from '../modals/WriteOffModal';
 import { AlertsDrawer } from '../modals/AlertsDrawer';
 import { SimulatorPopover } from '../modals/SimulatorPopover';
 import { MobileMoreSheet } from '../modals/MobileMoreSheet';
+import { AccountSettingsModal } from '../modals/AccountSettingsModal';
 import { ToastContainer } from '../modals/ToastContainer';
 import { PageSkeleton } from '../modals/PageSkeleton';
 
-const NAV_ITEMS = [
+const NAV_ITEMS: { to: string; label: string; icon: React.FC<{ size?: number; className?: string }>; managerOnly?: boolean }[] = [
   { to: '/', label: 'Дашборд', icon: IconDashboard },
   { to: '/orders', label: 'Касса и заказы', icon: IconOrders },
   { to: '/inventory', label: 'Склад', icon: IconInventory },
-  { to: '/supplies', label: 'Поставки и закупки', icon: IconSupplies },
+  { to: '/supplies', label: 'Поставки и закупки', icon: IconSupplies, managerOnly: true },
   { to: '/stoplist', label: 'Горячие и Стоп-лист', icon: IconFlame },
-  { to: '/catalog', label: 'Меню и Техкарты', icon: IconCatalog },
-  { to: '/analytics', label: 'Аналитика', icon: IconAnalytics },
+  { to: '/catalog', label: 'Меню и Техкарты', icon: IconCatalog, managerOnly: true },
+  { to: '/analytics', label: 'Аналитика', icon: IconAnalytics, managerOnly: true },
 ];
 
 const ROUTE_TITLES: Record<string, string> = {
@@ -46,6 +49,9 @@ const ROUTE_TITLES: Record<string, string> = {
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const location = useLocation();
   const {
+    currentUser,
+    isManager,
+    logout,
     alerts,
     connectionMode,
     activeShift,
@@ -57,6 +63,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     simulatorRunning,
     simulatorSpeed,
     setMobileMoreOpen,
+    setAccountSettingsOpen,
     isLoadingSkeleton,
   } = useApp();
 
@@ -83,7 +90,24 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   const unreadAlerts = alerts.filter((a) => !a.acknowledged).length;
   const pageTitle = ROUTE_TITLES[location.pathname] || 'Дашборд';
-  const isMoreActive = ['/stoplist', '/catalog', '/analytics'].includes(location.pathname);
+  const visibleNavItems = NAV_ITEMS.filter((item) => !item.managerOnly || isManager);
+  const mobilePrimaryItems = isManager
+    ? [
+        { to: '/', label: 'Дашборд', icon: IconDashboard },
+        { to: '/orders', label: 'Касса', icon: IconOrders },
+        { to: '/inventory', label: 'Склад', icon: IconInventory },
+        { to: '/supplies', label: 'Поставки', icon: IconSupplies },
+      ]
+    : [
+        { to: '/', label: 'Дашборд', icon: IconDashboard },
+        { to: '/orders', label: 'Касса', icon: IconOrders },
+        { to: '/inventory', label: 'Склад', icon: IconInventory },
+        { to: '/stoplist', label: 'Горячие', icon: IconFlame },
+      ];
+  const isMoreActive = isManager
+    ? ['/stoplist', '/catalog', '/analytics'].includes(location.pathname)
+    : false;
+  const roleLabel = isManager ? 'Управляющий' : 'Кассир';
 
   return (
     <div className="min-h-screen flex bg-background-canvas text-foreground-primary overflow-x-clip">
@@ -99,7 +123,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </NavLink>
 
           <nav aria-label="Основная навигация" className="flex flex-col gap-xs">
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink
@@ -126,8 +150,42 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </nav>
         </div>
 
-        {/* Sidebar Footer: Связь + Смена */}
-        <div className="p-md rounded-xl bg-surface-muted border border-border-subtle flex flex-col gap-xs">
+        {/* Sidebar Footer: Пользователь + Связь + Смена */}
+        <div className="flex flex-col gap-sm">
+          {currentUser && (
+            <div className="px-md py-sm rounded-xl bg-surface-muted/70 border border-border-subtle flex items-center justify-between gap-sm">
+              <div className="min-w-0">
+                <div className="text-[13px] leading-[18px] font-semibold text-foreground-primary truncate">
+                  {currentUser.fullName}
+                </div>
+                <div className="text-[11px] leading-[14px] font-medium text-foreground-secondary">
+                  {roleLabel}
+                </div>
+              </div>
+              <div className="flex items-center gap-xs shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAccountSettingsOpen(true)}
+                  title="Настройки аккаунта"
+                  aria-label="Настройки аккаунта"
+                  className="touch-press w-8 h-8 rounded-lg border border-border-subtle bg-surface-card text-foreground-secondary hover:text-foreground-primary hover:bg-surface-muted flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <IconSettings size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={logout}
+                  title="Выйти из аккаунта"
+                  aria-label="Выйти из аккаунта"
+                  className="touch-press w-8 h-8 rounded-lg border border-border-subtle bg-surface-card text-foreground-secondary hover:text-status-critical hover:border-status-critical/40 flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <IconLogout size={15} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="p-md rounded-xl bg-surface-muted border border-border-subtle flex flex-col gap-xs">
           <div className="flex items-center justify-between gap-sm" title={connTitle}>
             <span className="text-[12px] leading-[16px] font-medium text-foreground-secondary">Связь</span>
             <span className={`inline-flex items-center gap-xs text-[12px] leading-[16px] font-medium ${connTextCls}`}>
@@ -156,6 +214,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               {activeShift.hours}
             </span>
           </button>
+          </div>
         </div>
       </aside>
 
@@ -173,8 +232,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </div>
 
           <div className="flex items-center gap-sm lg:gap-md relative">
-            {/* Simulator trigger (controlled independently via VITE_ENABLE_SIMULATOR) */}
-            {ENABLE_SIMULATOR && connectionMode !== 'offline' && (
+            {/* Simulator trigger (manager-only + controlled independently via VITE_ENABLE_SIMULATOR) */}
+            {isManager && ENABLE_SIMULATOR && connectionMode !== 'offline' && (
               <button
                 type="button"
                 data-simulator-trigger
@@ -193,7 +252,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               </button>
             )}
 
-            {ENABLE_SIMULATOR && connectionMode !== 'offline' && simulatorOpen && <SimulatorPopover />}
+            {isManager && ENABLE_SIMULATOR && connectionMode !== 'offline' && simulatorOpen && <SimulatorPopover />}
 
             {/* Notifications bell */}
             <button
@@ -211,14 +270,16 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </button>
 
             {/* Primary CTA */}
-            <button
-              type="button"
-              onClick={() => openNewSupply()}
-              className="hidden sm:inline-flex items-center justify-center gap-sm h-[38px] lg:h-[40px] px-md lg:px-lg rounded-lg bg-primary text-surface-card text-[14px] lg:text-[15px] font-semibold hover:opacity-90 transition-opacity cursor-pointer"
-            >
-              <IconPlus size={16} />
-              <span>Принять поставку</span>
-            </button>
+            {isManager && (
+              <button
+                type="button"
+                onClick={() => openNewSupply()}
+                className="hidden sm:inline-flex items-center justify-center gap-sm h-[38px] lg:h-[40px] px-md lg:px-lg rounded-lg bg-primary text-surface-card text-[14px] lg:text-[15px] font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+              >
+                <IconPlus size={16} />
+                <span>Принять поставку</span>
+              </button>
+            )}
           </div>
         </header>
 
@@ -233,12 +294,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         aria-label="Мобильная навигация"
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-surface-card border-t-[1.5px] border-border-divider grid grid-cols-5 h-[56px]"
       >
-        {[
-          { to: '/', label: 'Дашборд', icon: IconDashboard },
-          { to: '/orders', label: 'Касса', icon: IconOrders },
-          { to: '/inventory', label: 'Склад', icon: IconInventory },
-          { to: '/supplies', label: 'Поставки', icon: IconSupplies },
-        ].map((item) => {
+        {mobilePrimaryItems.map((item) => {
           const Icon = item.icon;
           return (
             <NavLink
@@ -276,6 +332,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {/* Modals & Drawers */}
       <NewSupplyModal />
       <WriteOffModal />
+      <AccountSettingsModal />
       <AlertsDrawer />
       <MobileMoreSheet />
       <ToastContainer />

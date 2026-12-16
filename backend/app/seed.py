@@ -6,9 +6,11 @@ from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from app import clock
+from app.config import settings
 from app.db import SessionLocal, engine
-from app.models import Category as C, Dish, DishIngredient, Product, Unit as U
+from app.models import Category as C, Dish, DishIngredient, Product, Unit as U, User, UserRole
 from app.schemas import SupplyIn, SupplyItemIn
+from app.security import hash_password
 from app.services.inventory import create_supply
 from app.services.uow import commit
 
@@ -91,10 +93,46 @@ def seed_demo(db: Session) -> bool:
     return True
 
 
-def try_seed() -> None:
-    if not inspect(engine).has_table("products"):
-        log.warning("Таблицы не найдены — выполните `alembic upgrade head`; сид пропущен")
+def ensure_default_users(db: Session) -> bool:
+    if db.scalar(select(User.id).limit(1)):
+        return False
+    now = clock.now()
+    db.add_all([
+        User(
+            username=settings.default_manager_username.strip().lower(),
+            full_name="Анна Соколова",
+            password_hash=hash_password(settings.default_manager_password),
+            role=UserRole.MANAGER,
+            is_active=True,
+            created_at=now,
+        ),
+        User(
+            username=settings.default_cashier_username.strip().lower(),
+            full_name="Дмитрий Орлов",
+            password_hash=hash_password(settings.default_cashier_password),
+            role=UserRole.CASHIER,
+            is_active=True,
+            created_at=now,
+        ),
+    ])
+    commit(db, refresh=False)
+    return True
+
+
+def try_seed_users() -> None:
+    if not inspect(engine).has_table("users"):
         return
+    with SessionLocal() as db:
+        if ensure_default_users(db):
+            log.info("Пользователи по умолчанию созданы (manager/cashier)")
+
+
+def try_seed() -> None:
+    insp = inspect(engine)
+    if not insp.has_table("products"):
+        log.warning("Таблицы не найдены – выполните `alembic upgrade head`; сид пропущен")
+        return
+    try_seed_users()
     with SessionLocal() as db:
         if seed_demo(db):
             log.info("Демо-данные загружены")

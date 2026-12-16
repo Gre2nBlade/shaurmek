@@ -14,11 +14,41 @@ import type {
   Supply,
   SupplyItemInput,
   Unit,
+  UserRole,
+  AuthUser,
 } from '../types/inventory';
 
 const BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
 export const ENABLE_SIMULATOR = import.meta.env.VITE_ENABLE_SIMULATOR !== 'false';
+export const ENABLE_DEMO_LOGIN = import.meta.env.VITE_ENABLE_DEMO_LOGIN !== 'false';
+const TOKEN_STORAGE_KEY = 'shaurmek_auth_token';
+
+let unauthorizedHandler: (() => void) | null = null;
+
+export function getAuthToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string | null): void {
+  try {
+    if (token) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function setUnauthorizedHandler(cb: (() => void) | null): void {
+  unauthorizedHandler = cb;
+}
 
 export function normalizeBatchCode(raw: string): string {
   const trimmed = raw.trim();
@@ -67,18 +97,33 @@ function unitRu(unit: Unit): string {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getAuthToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((init?.headers as Record<string, string> | undefined) || {}),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
   const res = await fetch(`${BASE_URL}/api/v1${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers || {}),
-    },
     ...init,
+    headers,
   });
 
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data: Record<string, unknown> | null = null;
+  try {
+    data = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+  } catch {
+    data = null;
+  }
   if (!res.ok) {
-    throw new ApiError(res.status, data?.detail || `HTTP ${res.status}`, data);
+    if (res.status === 401 && path !== '/auth/login') {
+      setAuthToken(null);
+      unauthorizedHandler?.();
+    }
+    throw new ApiError(res.status, (typeof data?.detail === 'string' && data.detail) || `HTTP ${res.status}`, data);
   }
   return data as T;
 }
@@ -306,7 +351,102 @@ function toBackendPeriod(period: AnalyticsPeriod): 'shift' | 'day' | 'week' {
   return 'week';
 }
 
+interface RawUser {
+  id: string;
+  username: string;
+  full_name: string;
+  role: UserRole;
+  is_active: boolean;
+}
+
+function mapUser(u: RawUser): AuthUser {
+  return {
+    id: u.id,
+    username: u.username,
+    fullName: u.full_name,
+    role: u.role,
+    isActive: u.is_active,
+  };
+}
+
 export const apiClient = {
+  login: async (username: string, password: string): Promise<{ token: string; user: AuthUser }> => {
+    const raw = await request<{ access_token: string; user: RawUser }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+    setAuthToken(raw.access_token);
+    return { token: raw.access_token, user: mapUser(raw.user) };
+  },
+
+  getMe: async (): Promise<AuthUser> => {
+    const raw = await request<RawUser>('/auth/me');
+    return mapUser(raw);
+  },
+
+  getUsers: async (): Promise<AuthUser[]> => {
+    const rows = await request<RawUser[]>('/auth/users');
+    return rows.map(mapUser);
+  },
+
+  createUser: async (payload: {
+    username: string;
+    fullName: string;
+    password: string;
+    role: UserRole;
+  }): Promise<AuthUser> => {
+    const raw = await request<RawUser>('/auth/users', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: payload.username,
+        full_name: payload.fullName,
+        password: payload.password,
+        role: payload.role,
+      }),
+    });
+    return mapUser(raw);
+  },
+
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ status: string }>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    }),
+
+  resetUserPassword: (userId: string, newPassword: string) =>
+    request<{ status: string }>(`/auth/users/${userId}/password`, {
+      method: 'PATCH',
+      body: JSON.stringify({ new_password: newPassword }),
+    }),
+
+  updateMe: async (fullName: string): Promise<AuthUser> => {
+    const raw = await request<RawUser>('/auth/me', {
+      method: 'PATCH',
+      body: JSON.stringify({ full_name: fullName }),
+    });
+    return mapUser(raw);
+  },
+
+  updateUser: async (
+    userId: string,
+    payload: { fullName?: string; role?: UserRole; isActive?: boolean }
+  ): Promise<AuthUser> => {
+    const body: Record<string, unknown> = {};
+    if (payload.fullName !== undefined) body.full_name = payload.fullName;
+    if (payload.role !== undefined) body.role = payload.role;
+    if (payload.isActive !== undefined) body.is_active = payload.isActive;
+    const raw = await request<RawUser>(`/auth/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    });
+    return mapUser(raw);
+  },
+
+  deleteUser: (userId: string) =>
+    request<{ status: string }>(`/auth/users/${userId}`, {
+      method: 'DELETE',
+    }),
+
   getHealth: () => request<{ status: string; time: string }>('/health'),
 
   getProducts: async (): Promise<Product[]> => {
@@ -610,7 +750,11 @@ export const apiClient = {
     if (USE_MOCKS || typeof EventSource === 'undefined') {
       return () => {};
     }
-    const source = new EventSource(`${BASE_URL}/api/v1/events`);
+    const token = getAuthToken();
+    if (!token) {
+      return () => {};
+    }
+    const source = new EventSource(`${BASE_URL}/api/v1/events?token=${encodeURIComponent(token)}`);
     source.onopen = () => onStatusChange?.('online');
     source.onerror = () => onStatusChange?.('offline');
 

@@ -12,6 +12,12 @@ class Settings(BaseSettings):
     background_workers: bool = True
     tick_interval_seconds: float = 30.0
     sse_keepalive_seconds: float = 15.0
+    jwt_secret: str = "shaurmek-dev-secret-change-in-prod"
+    jwt_expire_minutes: int = 720
+    default_manager_username: str = "manager"
+    default_manager_password: str = "manager123"
+    default_cashier_username: str = "cashier"
+    default_cashier_password: str = "cashier123"
 
     @field_validator("database_url")
     @classmethod

@@ -23,6 +23,10 @@ services:
       CORS_ORIGINS: http://localhost:5173,http://localhost:8080,http://localhost
       SEED_ON_START: "true"
       BACKGROUND_WORKERS: "true"
+      JWT_SECRET: shaurmek-dev-secret-change-in-prod
+      JWT_EXPIRE_MINUTES: "720"
+      DEFAULT_MANAGER_PASSWORD: ${DEFAULT_MANAGER_PASSWORD:-manager123}
+      DEFAULT_CASHIER_PASSWORD: ${DEFAULT_CASHIER_PASSWORD:-cashier123}
     ports:
       - "8000:8000"
     healthcheck:
@@ -38,6 +42,7 @@ services:
         VITE_API_URL: ""
         VITE_USE_MOCKS: "false"
         VITE_ENABLE_SIMULATOR: "true"
+        VITE_ENABLE_DEMO_LOGIN: ${VITE_ENABLE_DEMO_LOGIN:-true}
     depends_on:
       api:
         condition: service_healthy

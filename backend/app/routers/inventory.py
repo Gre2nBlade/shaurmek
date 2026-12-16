@@ -9,9 +9,10 @@ from sqlalchemy.orm import Session
 
 from app import clock
 from app.db import get_db
-from app.models import Batch, BatchStatus, InventoryMovement, MovementType, Product
+from app.models import Batch, BatchStatus, InventoryMovement, MovementType, Product, User
 from app.routers.common import to_utc
 from app.schemas import (BatchOut, InventorySummaryItem, MovementOut, Page, WriteOffIn, WriteOffOut)
+from app.security import get_current_user, require_manager
 from app.services import inventory as svc
 from app.services.inventory import ZERO, freshness
 from app.services.uow import commit
@@ -20,7 +21,7 @@ router = APIRouter(prefix="/inventory", tags=["Склад и журнал"])
 
 
 @router.get("/summary", response_model=list[InventorySummaryItem])
-def summary(db: Session = Depends(get_db)):
+def summary(_: User = Depends(get_current_user), db: Session = Depends(get_db)):
     now = clock.now()
     products = list(db.scalars(select(Product).order_by(Product.name)))
     active = defaultdict(list)
@@ -57,6 +58,7 @@ def batches(product_id: UUID | None = None, supply_id: UUID | None = None,
                 description="Вычисляемый статус свежести"),
             include_closed: bool = Query(False, description="Включить израсходованные и списанные партии"),
             limit: int = Query(100, ge=1, le=1000), offset: int = Query(0, ge=0),
+            _: User = Depends(get_current_user),
             db: Session = Depends(get_db)):
     now = clock.now()
     q = select(Batch)
@@ -83,6 +85,7 @@ def movements(date_from: datetime | None = None, date_to: datetime | None = None
               product_id: UUID | None = None, batch_id: UUID | None = None, order_id: UUID | None = None,
               movement_type: MovementType | None = None,
               limit: int = Query(100, ge=1, le=1000), offset: int = Query(0, ge=0),
+              _: User = Depends(get_current_user),
               db: Session = Depends(get_db)):
     q = select(InventoryMovement)
     if date_from:
@@ -104,7 +107,7 @@ def movements(date_from: datetime | None = None, date_to: datetime | None = None
 
 
 @router.post("/write-off", response_model=WriteOffOut, status_code=201)
-def write_off(body: WriteOffIn, db: Session = Depends(get_db)):
+def write_off(body: WriteOffIn, _: User = Depends(require_manager), db: Session = Depends(get_db)):
     mvs = svc.write_off(db, body, clock.now())
     commit(db)
     return {"movements": [svc.movement_out(m) for m in mvs],

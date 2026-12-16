@@ -8,14 +8,20 @@ import {
   IconChevronRight,
   IconClose,
   IconFlame,
+  IconLogout,
   IconPlus,
+  IconSettings,
 } from '../icons/AppIcons';
 
 export const MobileMoreSheet: React.FC = () => {
   const navigate = useNavigate();
   const {
+    currentUser,
+    isManager,
+    logout,
     mobileMoreOpen,
     setMobileMoreOpen,
+    setAccountSettingsOpen,
     hotOffers,
     dishAvailabilities,
     openNewSupply,
@@ -123,52 +129,96 @@ export const MobileMoreSheet: React.FC = () => {
             </div>
           </button>
 
-          <button
-            type="button"
-            onClick={() => go('/catalog')}
-            className="touch-press flex items-center justify-between p-md rounded-xl bg-background-canvas border border-border-subtle text-left cursor-pointer"
-          >
-            <div className="flex items-center gap-md">
-              <span className="w-9 h-9 rounded-lg bg-surface-muted text-foreground-primary flex items-center justify-center">
-                <IconCatalog size={19} />
-              </span>
-              <div>
-                <div className="text-[14px] font-semibold text-foreground-primary">Меню и Техкарты</div>
-                <div className="text-[12px] text-foreground-secondary">Блюда, рецептуры и продукты</div>
-              </div>
-            </div>
-            <IconChevronRight size={16} className="text-foreground-secondary" />
-          </button>
+          {isManager && (
+            <>
+              <button
+                type="button"
+                onClick={() => go('/catalog')}
+                className="touch-press flex items-center justify-between p-md rounded-xl bg-background-canvas border border-border-subtle text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-md">
+                  <span className="w-9 h-9 rounded-lg bg-surface-muted text-foreground-primary flex items-center justify-center">
+                    <IconCatalog size={19} />
+                  </span>
+                  <div>
+                    <div className="text-[14px] font-semibold text-foreground-primary">Меню и Техкарты</div>
+                    <div className="text-[12px] text-foreground-secondary">Блюда, рецептуры и продукты</div>
+                  </div>
+                </div>
+                <IconChevronRight size={16} className="text-foreground-secondary" />
+              </button>
 
-          <button
-            type="button"
-            onClick={() => go('/analytics')}
-            className="touch-press flex items-center justify-between p-md rounded-xl bg-background-canvas border border-border-subtle text-left cursor-pointer"
-          >
-            <div className="flex items-center gap-md">
-              <span className="w-9 h-9 rounded-lg bg-surface-muted text-foreground-primary flex items-center justify-center">
-                <IconAnalytics size={19} />
-              </span>
-              <div>
-                <div className="text-[14px] font-semibold text-foreground-primary">Аналитика</div>
-                <div className="text-[12px] text-foreground-secondary">Списания, дефицит и прогноз</div>
-              </div>
-            </div>
-            <IconChevronRight size={16} className="text-foreground-secondary" />
-          </button>
+              <button
+                type="button"
+                onClick={() => go('/analytics')}
+                className="touch-press flex items-center justify-between p-md rounded-xl bg-background-canvas border border-border-subtle text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-md">
+                  <span className="w-9 h-9 rounded-lg bg-surface-muted text-foreground-primary flex items-center justify-center">
+                    <IconAnalytics size={19} />
+                  </span>
+                  <div>
+                    <div className="text-[14px] font-semibold text-foreground-primary">Аналитика</div>
+                    <div className="text-[12px] text-foreground-secondary">Списания, дефицит и прогноз</div>
+                  </div>
+                </div>
+                <IconChevronRight size={16} className="text-foreground-secondary" />
+              </button>
+            </>
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            animateClose();
-            openNewSupply();
-          }}
-          className="touch-press w-full h-[44px] rounded-xl bg-primary text-surface-card text-[14px] font-semibold flex items-center justify-center gap-sm cursor-pointer"
-        >
-          <IconPlus size={16} />
-          <span>Принять поставку</span>
-        </button>
+        {isManager && (
+          <button
+            type="button"
+            onClick={() => {
+              animateClose();
+              openNewSupply();
+            }}
+            className="touch-press w-full h-[44px] rounded-xl bg-primary text-surface-card text-[14px] font-semibold flex items-center justify-center gap-sm cursor-pointer"
+          >
+            <IconPlus size={16} />
+            <span>Принять поставку</span>
+          </button>
+        )}
+
+        {currentUser && (
+          <div className="px-md py-sm rounded-xl bg-surface-muted/70 border border-border-subtle flex items-center justify-between gap-sm">
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold text-foreground-primary truncate">
+                {currentUser.fullName}
+              </div>
+              <div className="text-[11px] font-medium text-foreground-secondary">
+                {isManager ? 'Управляющий' : 'Кассир'}
+              </div>
+            </div>
+            <div className="flex items-center gap-xs shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  animateClose();
+                  setAccountSettingsOpen(true);
+                }}
+                title="Настройки аккаунта"
+                aria-label="Настройки аккаунта"
+                className="touch-press w-[34px] h-[34px] rounded-lg border border-border-subtle bg-surface-card text-foreground-secondary hover:text-foreground-primary flex items-center justify-center cursor-pointer"
+              >
+                <IconSettings size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  animateClose();
+                  logout();
+                }}
+                className="touch-press h-[34px] px-md rounded-lg border border-border-subtle bg-surface-card text-[12px] font-semibold text-foreground-secondary hover:text-status-critical inline-flex items-center gap-xs cursor-pointer"
+              >
+                <IconLogout size={14} />
+                <span>Выйти</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="pt-sm border-t border-border-subtle flex items-center justify-between text-[12px] gap-sm">
           <span className={`inline-flex items-center gap-xs font-medium ${connText}`}>

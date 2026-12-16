@@ -5,9 +5,10 @@ from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, get_db
 from app.schemas import SimulatorConfig, SimulatorStatus, SimulatorStepIn, SimulatorStepResult
+from app.security import require_manager
 from app.services import simulator as sim
 
-router = APIRouter(prefix="/simulator", tags=["Симулятор событий"])
+router = APIRouter(prefix="/simulator", tags=["Симулятор событий"], dependencies=[Depends(require_manager)])
 
 
 @router.get("/status", response_model=SimulatorStatus)

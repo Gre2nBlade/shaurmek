@@ -20,7 +20,7 @@ const CATEGORY_LABELS: Record<'ALL' | ProductCategory, string> = {
 };
 
 export const InventoryPage: React.FC = () => {
-  const { nowMs, products, batches, movements, inventorySummary, openWriteOff } = useApp();
+  const { isManager, nowMs, products, batches, movements, inventorySummary, openWriteOff } = useApp();
   const [tab, setTab] = useState<'summary' | 'batches' | 'ledger'>('summary');
   const [catFilter, setCatFilter] = useState<'ALL' | ProductCategory>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'NORMAL' | 'LOW' | 'EXPIRING' | 'OUT'>('ALL');
@@ -301,7 +301,9 @@ export const InventoryPage: React.FC = () => {
                   <th className="py-sm px-md text-[12px] font-medium text-foreground-secondary">Остаток/Изначально</th>
                   <th className="py-sm px-md text-[12px] font-medium text-foreground-secondary">Годен до</th>
                   <th className="py-sm px-md text-[12px] font-medium text-foreground-secondary">Осталось</th>
-                  <th className="py-sm px-md text-[12px] font-medium text-foreground-secondary">Действие</th>
+                  {isManager && (
+                    <th className="py-sm px-md text-[12px] font-medium text-foreground-secondary">Действие</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-subtle">
@@ -359,16 +361,18 @@ export const InventoryPage: React.FC = () => {
                           {freshness === 'DEPLETED' ? 'Израсходована' : formatRemaining(remMs)}
                         </span>
                       </td>
-                      <td className="py-sm px-md">
-                        <button
-                          type="button"
-                          disabled={batch.status !== 'ACTIVE' || batch.remainingQty <= 0}
-                          onClick={() => openWriteOff(batch.id)}
-                          className="h-[34px] px-md rounded-lg border border-border-subtle bg-surface-card text-[13px] font-semibold text-foreground-primary hover:bg-surface-muted disabled:opacity-40 cursor-pointer"
-                        >
-                          Списать
-                        </button>
-                      </td>
+                      {isManager && (
+                        <td className="py-sm px-md">
+                          <button
+                            type="button"
+                            disabled={batch.status !== 'ACTIVE' || batch.remainingQty <= 0}
+                            onClick={() => openWriteOff(batch.id)}
+                            className="h-[34px] px-md rounded-lg border border-border-subtle bg-surface-card text-[13px] font-semibold text-foreground-primary hover:bg-surface-muted disabled:opacity-40 cursor-pointer"
+                          >
+                            Списать
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

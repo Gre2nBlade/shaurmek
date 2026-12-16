@@ -79,6 +79,11 @@ class AlertLevel(str, enum.Enum):
     EXPIRED = "EXPIRED"
 
 
+class UserRole(str, enum.Enum):
+    MANAGER = "MANAGER"
+    CASHIER = "CASHIER"
+
+
 def _enum(cls):
     return Enum(cls, native_enum=False, length=32, validate_strings=True,
                 values_callable=lambda e: [m.value for m in e])
@@ -227,3 +232,15 @@ class ExpiryAlert(Base):
     alert_level: Mapped[AlertLevel] = mapped_column(_enum(AlertLevel))
     triggered_at: Mapped[datetime] = mapped_column(UTCDateTime, default=clock.now)
     acknowledged_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    full_name: Mapped[str] = mapped_column(String(200))
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[UserRole] = mapped_column(_enum(UserRole))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = _created()

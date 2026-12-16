@@ -3,7 +3,7 @@ import { formatQty, formatRemaining, formatUnit, pluralizeRu, useApp } from '../
 import { EmptyState } from '../components/modals/EmptyState';
 
 export const StoplistPage: React.FC = () => {
-  const { dishAvailabilities, hotOffers, products, createOrder, openNewSupply } = useApp();
+  const { isManager, dishAvailabilities, hotOffers, products, createOrder, openNewSupply } = useApp();
 
   const stoplist = dishAvailabilities.filter((d) => d.inStoplist);
   const onTheEdge = dishAvailabilities
@@ -111,24 +111,26 @@ export const StoplistPage: React.FC = () => {
                         .join(', ')}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openNewSupply(
-                        item.missingIngredients.map((m) => {
-                          const prod = products.find((p) => p.id === m.productId);
-                          return {
-                            productId: m.productId,
-                            quantity: prod ? prod.minStockThreshold * 2 : m.requiredQty * 20,
-                            shelfLifeHours: prod?.defaultShelfLifeHours ?? 48,
-                          };
-                        })
-                      )
-                    }
-                    className="shrink-0 h-[36px] px-md inline-flex items-center rounded-lg border border-border-subtle bg-surface-card text-[13px] font-semibold text-foreground-primary hover:bg-surface-muted cursor-pointer"
-                  >
-                    Дозаказать
-                  </button>
+                  {isManager && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openNewSupply(
+                          item.missingIngredients.map((m) => {
+                            const prod = products.find((p) => p.id === m.productId);
+                            return {
+                              productId: m.productId,
+                              quantity: prod ? prod.minStockThreshold * 2 : m.requiredQty * 20,
+                              shelfLifeHours: prod?.defaultShelfLifeHours ?? 48,
+                            };
+                          })
+                        )
+                      }
+                      className="shrink-0 h-[36px] px-md inline-flex items-center rounded-lg border border-border-subtle bg-surface-card text-[13px] font-semibold text-foreground-primary hover:bg-surface-muted cursor-pointer"
+                    >
+                      Дозаказать
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

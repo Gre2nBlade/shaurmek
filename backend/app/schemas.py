@@ -6,7 +6,7 @@ from typing import Annotated, Generic, TypeVar
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, model_validator
 
 from app.models import (AlertLevel, BatchStatus, Category, Direction, MovementType,
-                        OrderStatus, Unit)
+                        OrderStatus, Unit, UserRole)
 
 _num = PlainSerializer(lambda v: float(v), return_type=float, when_used="json")
 Qty = Annotated[Decimal, _num]
@@ -426,3 +426,50 @@ class SimulatorStatus(BaseModel):
     virtual_now: datetime
     time_offset_seconds: float
     last_step: SimulatorStepResult | None
+
+
+class LoginIn(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    username: str
+    full_name: str
+    role: UserRole
+    is_active: bool
+    created_at: datetime
+
+
+class UserCreateIn(BaseModel):
+    username: str = Field(min_length=2, max_length=64)
+    full_name: str = Field(min_length=1, max_length=200)
+    password: str = Field(min_length=4, max_length=128)
+    role: UserRole
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserOut
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=4, max_length=128)
+
+
+class AdminResetPasswordIn(BaseModel):
+    new_password: str = Field(min_length=4, max_length=128)
+
+
+class UserSelfPatch(BaseModel):
+    full_name: str = Field(min_length=1, max_length=200)
+
+
+class UserAdminPatch(BaseModel):
+    full_name: str | None = Field(default=None, min_length=1, max_length=200)
+    role: UserRole | None = None
+    is_active: bool | None = None
