@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { USE_MOCKS } from '../api/client';
 import {
   formatFreshnessLabel,
@@ -26,12 +26,14 @@ export const InventoryPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'NORMAL' | 'LOW' | 'EXPIRING' | 'OUT'>('ALL');
   const [search, setSearch] = useState('');
   const [expandedProdId, setExpandedProdId] = useState<string | null>(USE_MOCKS ? 'p-chicken' : null);
+  const didAutoExpandRef = useRef(false);
 
   useEffect(() => {
-    if (!expandedProdId && products.length > 0 && !USE_MOCKS) {
+    if (!didAutoExpandRef.current && products.length > 0 && !USE_MOCKS) {
+      didAutoExpandRef.current = true;
       setExpandedProdId(products[0].id);
     }
-  }, [expandedProdId, products]);
+  }, [products]);
   const [batchFilter, setBatchFilter] = useState<'ALL' | FreshnessLevel>('ALL');
   const [ledgerFilter, setLedgerFilter] = useState<'ALL' | MovementType>('ALL');
 

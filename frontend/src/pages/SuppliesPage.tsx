@@ -1,16 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { formatQty, useApp } from '../store/AppContext';
 import { EmptyState } from '../components/modals/EmptyState';
 
 export const SuppliesPage: React.FC = () => {
   const { products, batches, supplies, reorderSuggestions, openNewSupply } = useApp();
   const [expandedSupId, setExpandedSupId] = useState<string | null>(supplies[0]?.id ?? null);
+  const didAutoExpandRef = useRef(Boolean(supplies[0]?.id));
 
   useEffect(() => {
-    if (!expandedSupId && supplies.length > 0) {
+    if (!didAutoExpandRef.current && supplies.length > 0) {
+      didAutoExpandRef.current = true;
       setExpandedSupId(supplies[0].id);
     }
-  }, [expandedSupId, supplies]);
+  }, [supplies]);
 
   const prodMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const batchMap = useMemo(() => new Map(batches.map((b) => [b.id, b])), [batches]);

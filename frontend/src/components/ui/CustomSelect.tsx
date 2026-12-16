@@ -135,56 +135,60 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
         createPortal(
           <div
             ref={menuRef}
-            id={listboxId}
-            role="listbox"
             style={{
               position: 'fixed',
               top: coords.top,
               left: coords.left,
               width: coords.width,
-              maxHeight: coords.maxHeight,
             }}
-            className="z-[70] bg-surface-card border border-border-strong rounded-xl shadow-lg p-1 overflow-y-auto flex flex-col gap-0.5"
+            className="z-[70] bg-surface-card border border-border-strong rounded-xl shadow-lg overflow-hidden"
           >
-            {options.length === 0 ? (
-              <div className="px-md py-sm text-[13px] text-foreground-muted">Нет вариантов</div>
-            ) : (
-              options.map((opt, idx) => {
-                const isSelected = opt.value === value;
-                const isHighlighted = idx === highlightIdx;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    onMouseEnter={() => setHighlightIdx(idx)}
-                    onClick={() => {
-                      onChange(opt.value);
-                      setOpen(false);
-                      triggerRef.current?.focus();
-                    }}
-                    className={`w-full px-sm py-2 rounded-lg text-left flex items-center justify-between gap-sm transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-surface-muted text-foreground-primary font-semibold'
-                        : isHighlighted
-                          ? 'bg-surface-muted/65 text-foreground-primary'
-                          : 'text-foreground-primary hover:bg-surface-muted/60'
-                    }`}
-                  >
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-[13px] leading-[18px] truncate">{opt.label}</span>
-                      {opt.sublabel && (
-                        <span className="text-[11px] font-mono text-foreground-muted truncate tabular-nums">
-                          {opt.sublabel}
-                        </span>
-                      )}
-                    </div>
-                    {isSelected && <IconCheck size={14} className="text-primary shrink-0" />}
-                  </button>
-                );
-              })
-            )}
+            <div
+              id={listboxId}
+              role="listbox"
+              style={{ maxHeight: coords.maxHeight }}
+              className="p-1 overflow-y-auto flex flex-col gap-0.5 select-scroll"
+            >
+              {options.length === 0 ? (
+                <div className="px-md py-sm text-[13px] text-foreground-muted">Нет вариантов</div>
+              ) : (
+                options.map((opt, idx) => {
+                  const isSelected = opt.value === value;
+                  const isHighlighted = idx === highlightIdx;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      onMouseEnter={() => setHighlightIdx(idx)}
+                      onClick={() => {
+                        onChange(opt.value);
+                        setOpen(false);
+                        triggerRef.current?.focus();
+                      }}
+                      className={`w-full px-sm py-2 rounded-lg text-left flex items-center justify-between gap-sm transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-surface-muted text-foreground-primary font-semibold'
+                          : isHighlighted
+                            ? 'bg-surface-muted/65 text-foreground-primary'
+                            : 'text-foreground-primary hover:bg-surface-muted/60'
+                      }`}
+                    >
+                      <div className="flex flex-col min-w-0">
+                        <span className="text-[13px] leading-[18px] truncate">{opt.label}</span>
+                        {opt.sublabel && (
+                          <span className="text-[11px] font-mono text-foreground-muted truncate tabular-nums">
+                            {opt.sublabel}
+                          </span>
+                        )}
+                      </div>
+                      {isSelected && <IconCheck size={14} className="text-primary shrink-0" />}
+                    </button>
+                  );
+                })
+              )}
+            </div>
           </div>,
           document.body
         )}

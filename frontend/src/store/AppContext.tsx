@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ApiError, USE_MOCKS, apiClient } from '../api/client';
+import { ApiError, USE_MOCKS, apiClient, normalizeBatchCode } from '../api/client';
 import { createInitialSeed } from '../data/mockSeed';
 import type {
   Batch,
@@ -372,7 +372,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       (type, data) => {
         if (type === 'batch.expired' && data) {
           const batchId = String(data.batch_id || '');
-          const batchCode = String(data.batch_code || batchId);
+          const batchCode = normalizeBatchCode(String(data.batch_code || batchId));
           const prodName = String(data.product_name || 'Партия');
           const key = `${batchId}:EXPIRED`;
           if (batchId && !dismissedAlertKeysRef.current.has(key)) {
@@ -396,7 +396,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           pushToast('warning', `Автосписание просрочки: ${prodName} ${batchCode}`);
         } else if (type === 'batch.expiring' && data) {
           const batchId = String(data.batch_id || '');
-          const batchCode = String(data.batch_code || batchId);
+          const batchCode = normalizeBatchCode(String(data.batch_code || batchId));
           const prodName = String(data.product_name || 'Партия');
           const level = data.freshness === 'CRITICAL' ? 'CRITICAL' : 'WARNING';
           const key = `${batchId}:${level}`;

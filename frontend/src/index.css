@@ -70,6 +70,9 @@
 .table-scroll::-webkit-scrollbar-track {
   margin: 0 12px;
 }
+.select-scroll::-webkit-scrollbar-track {
+  margin: 8px 0;
+}
 ::-webkit-scrollbar-thumb {
   background: #d2c7b2;
   border-radius: 9999px;

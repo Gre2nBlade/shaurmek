@@ -1,5 +1,6 @@
 import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
+import { ENABLE_SIMULATOR } from '../../api/client';
 import { useApp } from '../../store/AppContext';
 import {
   IconAnalytics,
@@ -172,8 +173,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </div>
 
           <div className="flex items-center gap-sm lg:gap-md relative">
-            {/* Simulator trigger (works in both live FastAPI mode and offline demo mode) */}
-            {connectionMode !== 'offline' && (
+            {/* Simulator trigger (controlled independently via VITE_ENABLE_SIMULATOR) */}
+            {ENABLE_SIMULATOR && connectionMode !== 'offline' && (
               <button
                 type="button"
                 data-simulator-trigger
@@ -192,7 +193,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               </button>
             )}
 
-            {connectionMode !== 'offline' && simulatorOpen && <SimulatorPopover />}
+            {ENABLE_SIMULATOR && connectionMode !== 'offline' && simulatorOpen && <SimulatorPopover />}
 
             {/* Notifications bell */}
             <button

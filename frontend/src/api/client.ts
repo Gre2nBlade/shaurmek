@@ -18,6 +18,36 @@ import type {
 
 const BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
+export const ENABLE_SIMULATOR = import.meta.env.VITE_ENABLE_SIMULATOR !== 'false';
+
+export function normalizeBatchCode(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '#LOT-0000';
+  if (/^#?LOT-/i.test(trimmed)) return `#${trimmed.replace(/^#/, '').toUpperCase()}`;
+  const m = trimmed.match(/^#?B-([A-Za-z0-9-]+)$/i);
+  if (m) return `#LOT-${m[1].toUpperCase()}`;
+  return trimmed.startsWith('#') ? trimmed : `#${trimmed}`;
+}
+
+export function normalizeSupplyCode(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '#IN-0000';
+  if (/^#?IN-/i.test(trimmed)) return `#${trimmed.replace(/^#/, '').toUpperCase()}`;
+  const seedMatch = trimmed.match(/^#?SUP-(?:SEED|\d{4})-(\d+)$/i);
+  if (seedMatch) return `#IN-${seedMatch[1]}`;
+  const supMatch = trimmed.match(/^#?SUP-([A-Za-z0-9-]+)$/i);
+  if (supMatch) return `#IN-${supMatch[1].toUpperCase()}`;
+  return trimmed.startsWith('#') ? trimmed : `#${trimmed}`;
+}
+
+export function normalizeOrderCode(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '#ORD-0000';
+  const m = trimmed.match(/^#?ORD-\d{6}-([A-Za-z0-9]+)$/i);
+  if (m) return `#ORD-${m[1].toUpperCase()}`;
+  if (/^#?ORD-/i.test(trimmed)) return `#${trimmed.replace(/^#/, '').toUpperCase()}`;
+  return trimmed.startsWith('#') ? trimmed : `#${trimmed}`;
+}
 
 export class ApiError extends Error {
   status: number;
@@ -172,7 +202,7 @@ function mapDish(r: RawDish): Dish {
 function mapSupply(r: RawSupply): Supply {
   return {
     id: r.id,
-    supplyNumber: r.supply_number,
+    supplyNumber: normalizeSupplyCode(r.supply_number),
     supplierName: r.supplier_name || 'Поставщик',
     receivedAt: r.received_at,
     batchIds: r.items.map((i) => i.batch_id),
@@ -182,9 +212,9 @@ function mapSupply(r: RawSupply): Supply {
 function mapBatch(r: RawBatch, supplyNumberById: Map<string, string>): Batch {
   return {
     id: r.id,
-    code: r.code,
+    code: normalizeBatchCode(r.code),
     supplyId: r.supply_id,
-    supplyNumber: supplyNumberById.get(r.supply_id) ?? 'Поставка',
+    supplyNumber: supplyNumberById.get(r.supply_id) ?? '#IN-0000',
     productId: r.product_id,
     initialQty: Number(r.initial_qty),
     remainingQty: Number(r.remaining_qty),
@@ -196,11 +226,12 @@ function mapBatch(r: RawBatch, supplyNumberById: Map<string, string>): Batch {
 }
 
 function mapMovement(r: RawMovement): InventoryMovement {
+  const code = normalizeBatchCode(r.batch_code);
   const defaultReason =
     r.movement_type === 'SUPPLY_IN'
-      ? `Поставка · ${r.batch_code}`
+      ? `Поставка · ${code}`
       : r.movement_type === 'ORDER_OUT'
-        ? `Списание по ФЕФО · ${r.batch_code}`
+        ? `Списание по ФЕФО · ${code}`
         : r.movement_type === 'EXPIRY_WRITEOFF'
           ? 'Автосписание по истечении срока годности'
           : 'Ручное списание';
@@ -211,7 +242,7 @@ function mapMovement(r: RawMovement): InventoryMovement {
     direction: r.direction,
     productId: r.product_id,
     batchId: r.batch_id,
-    batchCode: r.batch_code,
+    batchCode: code,
     supplyId: r.supply_id ?? undefined,
     orderId: r.order_id ?? undefined,
     quantityDelta: Number(r.quantity_delta),
@@ -247,7 +278,9 @@ function mapOrder(r: RawOrder): Order {
     deductionsSummary = r.consumption
       .slice(0, 3)
       .map((c) => {
-        const bList = c.batches.map((b) => `${b.batch_code} (-${b.quantity} ${unitRu(c.unit)})`).join(', ');
+        const bList = c.batches
+          .map((b) => `${normalizeBatchCode(b.batch_code)} (-${b.quantity} ${unitRu(c.unit)})`)
+          .join(', ');
         return `${c.name.split(' ')[0]} ${bList}`;
       })
       .join('; ');
@@ -257,7 +290,7 @@ function mapOrder(r: RawOrder): Order {
 
   return {
     id: r.id,
-    orderNumber: r.order_number,
+    orderNumber: normalizeOrderCode(r.order_number),
     status: r.status,
     items: r.items.map((i) => ({ dishId: i.dish_id, quantity: i.quantity })),
     totalPrice: Number(r.total_amount),
@@ -394,7 +427,7 @@ export const apiClient = {
         ok: false,
         order: {
           id: data?.order_id || `rej-${Date.now()}`,
-          orderNumber: data?.order_number || '#ORD-ERR',
+          orderNumber: normalizeOrderCode(data?.order_number || '#ORD-ERR'),
           status: 'REJECTED',
           items,
           totalPrice: 0,
