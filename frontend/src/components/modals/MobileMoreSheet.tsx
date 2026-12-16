@@ -178,7 +178,14 @@ export const MobileMoreSheet: React.FC = () => {
           <button
             type="button"
             onClick={cycleShift}
-            className="font-mono text-foreground-secondary hover:text-foreground-primary underline decoration-dotted tabular-nums whitespace-nowrap cursor-pointer"
+            title={
+              activeShift.id === 'closed'
+                ? 'Вне рабочего графика (нажмите, чтобы переключить на Полную смену)'
+                : 'Нажмите, чтобы переключить автосмену по времени и Полную (09:00 – 23:00)'
+            }
+            className={`font-mono hover:text-foreground-primary underline decoration-dotted tabular-nums whitespace-nowrap cursor-pointer ${
+              activeShift.id === 'closed' ? 'text-status-expiring' : 'text-foreground-secondary'
+            }`}
           >
             Смена · {activeShift.label}: {activeShift.hours}
           </button>

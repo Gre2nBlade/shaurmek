@@ -60,7 +60,7 @@ export const StoplistPage: React.FC = () => {
                         key={`${r.productId}-${r.batchId}`}
                         className="font-mono text-[12px] text-foreground-primary bg-surface-card border border-border-subtle px-sm py-xs rounded-sm tabular-nums"
                       >
-                        {r.productName} {r.batchId} · осталось {formatRemaining(r.remainingMs)} · под риском{' '}
+                        {r.productName} {r.batchCode ?? r.batchId} · осталось {formatRemaining(r.remainingMs)} · под риском{' '}
                         {formatQty(r.atRiskQty, r.unit)} · расход {r.recipeQty} {formatUnit(r.unit)}/порц
                       </span>
                     ))}

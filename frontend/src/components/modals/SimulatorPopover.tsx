@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { useApp } from '../../store/AppContext';
-import { IconPause, IconPlay, IconPlus } from '../icons/AppIcons';
+import { IconClock, IconPause, IconPlay, IconPlus } from '../icons/AppIcons';
 
 export const SimulatorPopover: React.FC = () => {
   const {
@@ -10,6 +10,7 @@ export const SimulatorPopover: React.FC = () => {
     setSimulatorSpeed,
     stepRandomOrder,
     stepRandomSupply,
+    stepTimeForward,
     setSimulatorOpen,
     isLoadingSkeleton,
     setIsLoadingSkeleton,
@@ -97,6 +98,14 @@ export const SimulatorPopover: React.FC = () => {
         >
           <IconPlus size={14} />
           <span>+1 поставка</span>
+        </button>
+        <button
+          type="button"
+          onClick={stepTimeForward}
+          className="touch-press inline-flex items-center gap-xs h-[36px] px-md rounded-lg border border-border-subtle bg-surface-card text-[13px] font-semibold text-foreground-primary hover:bg-surface-muted cursor-pointer"
+        >
+          <IconClock size={14} />
+          <span>+Шаг времени</span>
         </button>
       </div>
 

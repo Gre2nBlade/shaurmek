@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { USE_MOCKS } from '../api/client';
 import { formatOrderStatus, formatRemaining, formatUnit, useApp } from '../store/AppContext';
 import { IconAlert, IconFlame, IconOrders, IconSearch } from '../components/icons/AppIcons';
 import type { OrderShortage } from '../types/inventory';
@@ -8,10 +9,14 @@ export const OrdersPage: React.FC = () => {
   const [tab, setTab] = useState<'new' | 'history'>('new');
   const [filter, setFilter] = useState<'all' | 'available' | 'hot' | 'stoplist'>('all');
   const [search, setSearch] = useState('');
-  const [cart, setCart] = useState<Record<string, number>>({
-    'd-classic': 2,
-    'd-cheese': 3,
-  });
+  const [cart, setCart] = useState<Record<string, number>>(
+    USE_MOCKS
+      ? {
+          'd-classic': 2,
+          'd-cheese': 3,
+        }
+      : {}
+  );
 
   const summaryMap = useMemo(
     () => new Map(inventorySummary.map((s) => [s.product.id, s])),
@@ -79,11 +84,15 @@ export const OrdersPage: React.FC = () => {
     });
   };
 
-  const handleCheckout = () => {
+  const handleCheckout = async () => {
     if (cartEntries.length === 0) return;
-    const res = createOrder(cartEntries.map((c) => ({ dishId: c.da.dish.id, quantity: c.quantity })));
-    if (res.ok) {
-      setCart({});
+    try {
+      const res = await createOrder(cartEntries.map((c) => ({ dishId: c.da.dish.id, quantity: c.quantity })));
+      if (res.ok) {
+        setCart({});
+      }
+    } catch {
+      // toast handled in context
     }
   };
 
@@ -229,7 +238,7 @@ export const OrdersPage: React.FC = () => {
                           </span>
                         ) : da.isHot && topHot ? (
                           <span className="inline-flex items-center px-sm py-xs rounded-sm bg-status-expiring-bg text-status-expiring text-[12px] font-medium w-fit">
-                            Горячее · {topHot.productName.split(' ')[0]} {topHot.batchId} (
+                            Горячее · {topHot.productName.split(' ')[0]} {topHot.batchCode ?? topHot.batchId} (
                             {formatRemaining(topHot.remainingMs)})
                           </span>
                         ) : (

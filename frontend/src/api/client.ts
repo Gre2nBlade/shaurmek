@@ -1,18 +1,23 @@
 import type {
+  AnalyticsPeriod,
+  BackendSimulatorStatus,
   Batch,
   Dish,
   InventoryMovement,
-  InventorySummaryItem,
+  LiveForecastOut,
+  LiveShortageAnalytics,
+  LiveWriteOffAnalytics,
   Order,
   OrderItemInput,
+  OrderShortage,
   Product,
-  ReorderSuggestion,
   Supply,
   SupplyItemInput,
+  Unit,
 } from '../types/inventory';
 
 const BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
-export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== 'false';
+export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
 
 export class ApiError extends Error {
   status: number;
@@ -23,6 +28,12 @@ export class ApiError extends Error {
     this.status = status;
     this.payload = payload;
   }
+}
+
+function unitRu(unit: Unit): string {
+  if (unit === 'g') return 'г';
+  if (unit === 'ml') return 'мл';
+  return 'шт';
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -42,29 +53,534 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-export const apiClient = {
-  getProducts: () => request<Product[]>('/products'),
-  getDishes: () => request<Dish[]>('/dishes'),
-  getInventorySummary: () => request<InventorySummaryItem[]>('/inventory/summary'),
-  getBatches: () => request<Batch[]>('/inventory/batches'),
-  getMovements: () => request<InventoryMovement[]>('/inventory/movements'),
-  getSupplies: () => request<Supply[]>('/supplies'),
-  createSupply: (payload: { supplyNumber: string; supplierName: string; items: SupplyItemInput[] }) =>
-    request<Supply>('/supplies', { method: 'POST', body: JSON.stringify(payload) }),
-  createOrder: (payload: { items: OrderItemInput[] }) =>
-    request<Order>('/orders', { method: 'POST', body: JSON.stringify(payload) }),
-  getOrders: () => request<Order[]>('/orders'),
-  writeOffBatch: (payload: { batchId: string; quantity: number; reason: string }) =>
-    request<{ ok: boolean }>('/inventory/write-off', { method: 'POST', body: JSON.stringify(payload) }),
-  getReorderSuggestions: () => request<ReorderSuggestion[]>('/reorder-suggestions'),
-  simulatorStep: (kind: 'order' | 'supply') =>
-    request<{ ok: boolean }>('/simulator/step', { method: 'POST', body: JSON.stringify({ kind }) }),
+/* ---------- Backend DTOs (snake_case) ---------- */
+interface RawProduct {
+  id: string;
+  sku: string;
+  name: string;
+  category: Product['category'];
+  unit: Unit;
+  default_shelf_life_hours: number;
+  expiry_warning_hours: number;
+  min_stock_threshold: number;
+}
 
-  subscribeEvents: (onEvent: (type: string, data: unknown) => void): (() => void) => {
+interface RawDish {
+  id: string;
+  name: string;
+  description?: string | null;
+  price: number;
+  is_active: boolean;
+  ingredients: { product_id: string; product_name: string; unit: Unit; quantity: number }[];
+}
+
+interface RawSupply {
+  id: string;
+  supply_number: string;
+  supplier_name?: string | null;
+  received_at: string;
+  items: { batch_id: string; batch_code: string; product_id: string; quantity: number }[];
+}
+
+interface RawBatch {
+  id: string;
+  code: string;
+  supply_id: string;
+  product_id: string;
+  initial_qty: number;
+  remaining_qty: number;
+  expired_qty: number;
+  received_at: string;
+  expires_at: string;
+  status: Batch['status'];
+}
+
+interface RawMovement {
+  id: string;
+  movement_type: InventoryMovement['movementType'];
+  direction: 'IN' | 'OUT';
+  product_id: string;
+  batch_id: string;
+  batch_code: string;
+  supply_id?: string | null;
+  order_id?: string | null;
+  quantity_delta: number;
+  balance_after_batch: number;
+  reason?: string | null;
+  created_at: string;
+}
+
+interface RawOrder {
+  id: string;
+  order_number: string;
+  status: 'COMPLETED' | 'REJECTED';
+  total_amount: number;
+  created_at: string;
+  items: { dish_id: string; dish_name: string; quantity: number; unit_price: number }[];
+  shortages?: {
+    product_id: string;
+    name: string;
+    unit: Unit;
+    required_qty: number;
+    available_qty: number;
+    shortage_qty: number;
+  }[];
+  consumption?: {
+    product_id: string;
+    name: string;
+    unit: Unit;
+    quantity: number;
+    batches: { batch_id: string; batch_code: string; quantity: number }[];
+  }[];
+}
+
+interface RawPage<T> {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/* ---------- Mappers ---------- */
+function mapProduct(r: RawProduct): Product {
+  return {
+    id: r.id,
+    sku: r.sku,
+    name: r.name,
+    category: r.category,
+    unit: r.unit,
+    defaultShelfLifeHours: Number(r.default_shelf_life_hours),
+    expiryWarningHours: Number(r.expiry_warning_hours),
+    minStockThreshold: Number(r.min_stock_threshold),
+  };
+}
+
+function mapDish(r: RawDish): Dish {
+  return {
+    id: r.id,
+    name: r.name,
+    description: r.description ?? undefined,
+    price: Number(r.price),
+    isActive: r.is_active,
+    ingredients: r.ingredients.map((i) => ({
+      productId: i.product_id,
+      quantity: Number(i.quantity),
+    })),
+  };
+}
+
+function mapSupply(r: RawSupply): Supply {
+  return {
+    id: r.id,
+    supplyNumber: r.supply_number,
+    supplierName: r.supplier_name || 'Поставщик',
+    receivedAt: r.received_at,
+    batchIds: r.items.map((i) => i.batch_id),
+  };
+}
+
+function mapBatch(r: RawBatch, supplyNumberById: Map<string, string>): Batch {
+  return {
+    id: r.id,
+    code: r.code,
+    supplyId: r.supply_id,
+    supplyNumber: supplyNumberById.get(r.supply_id) ?? 'Поставка',
+    productId: r.product_id,
+    initialQty: Number(r.initial_qty),
+    remainingQty: Number(r.remaining_qty),
+    expiredQty: Number(r.expired_qty),
+    receivedAt: r.received_at,
+    expiresAt: r.expires_at,
+    status: r.status,
+  };
+}
+
+function mapMovement(r: RawMovement): InventoryMovement {
+  const defaultReason =
+    r.movement_type === 'SUPPLY_IN'
+      ? `Поставка · ${r.batch_code}`
+      : r.movement_type === 'ORDER_OUT'
+        ? `Списание по ФЕФО · ${r.batch_code}`
+        : r.movement_type === 'EXPIRY_WRITEOFF'
+          ? 'Автосписание по истечении срока годности'
+          : 'Ручное списание';
+
+  return {
+    id: r.id,
+    movementType: r.movement_type,
+    direction: r.direction,
+    productId: r.product_id,
+    batchId: r.batch_id,
+    batchCode: r.batch_code,
+    supplyId: r.supply_id ?? undefined,
+    orderId: r.order_id ?? undefined,
+    quantityDelta: Number(r.quantity_delta),
+    balanceAfterBatch: Number(r.balance_after_batch),
+    reason: r.reason || defaultReason,
+    createdAt: r.created_at,
+  };
+}
+
+function mapShortages(raw: RawOrder['shortages']): OrderShortage[] {
+  return (raw ?? []).map((s) => ({
+    productId: s.product_id,
+    name: s.name,
+    unit: s.unit,
+    requiredQty: Number(s.required_qty),
+    availableQty: Number(s.available_qty),
+    shortageQty: Number(s.shortage_qty),
+  }));
+}
+
+function mapOrder(r: RawOrder): Order {
+  const shortages = mapShortages(r.shortages);
+  let deductionsSummary = '';
+
+  if (r.status === 'REJECTED') {
+    deductionsSummary =
+      shortages.length > 0
+        ? `Дефицит: ${shortages
+            .map((s) => `${s.name} (${s.availableQty}/${s.requiredQty} ${unitRu(s.unit)})`)
+            .join(', ')}`
+        : 'Отклонён из-за нехватки ингредиентов';
+  } else if (r.consumption && r.consumption.length > 0) {
+    deductionsSummary = r.consumption
+      .slice(0, 3)
+      .map((c) => {
+        const bList = c.batches.map((b) => `${b.batch_code} (-${b.quantity} ${unitRu(c.unit)})`).join(', ');
+        return `${c.name.split(' ')[0]} ${bList}`;
+      })
+      .join('; ');
+  } else {
+    deductionsSummary = r.items.map((i) => `${i.dish_name} ×${i.quantity}`).join(', ');
+  }
+
+  return {
+    id: r.id,
+    orderNumber: r.order_number,
+    status: r.status,
+    items: r.items.map((i) => ({ dishId: i.dish_id, quantity: i.quantity })),
+    totalPrice: Number(r.total_amount),
+    deductionsSummary,
+    shortages: shortages.length > 0 ? shortages : undefined,
+    createdAt: r.created_at,
+  };
+}
+
+function toBackendPeriod(period: AnalyticsPeriod): 'shift' | 'day' | 'week' {
+  if (period === 'shift') return 'shift';
+  if (period === 'day') return 'day';
+  return 'week';
+}
+
+export const apiClient = {
+  getHealth: () => request<{ status: string; time: string }>('/health'),
+
+  getProducts: async (): Promise<Product[]> => {
+    const raw = await request<RawProduct[]>('/products');
+    return raw.map(mapProduct);
+  },
+
+  createProduct: async (p: Omit<Product, 'id'>): Promise<Product> => {
+    const raw = await request<RawProduct>('/products', {
+      method: 'POST',
+      body: JSON.stringify({
+        sku: p.sku,
+        name: p.name,
+        category: p.category,
+        unit: p.unit,
+        default_shelf_life_hours: p.defaultShelfLifeHours,
+        expiry_warning_hours: p.expiryWarningHours,
+        min_stock_threshold: p.minStockThreshold,
+      }),
+    });
+    return mapProduct(raw);
+  },
+
+  getDishes: async (): Promise<Dish[]> => {
+    const raw = await request<RawDish[]>('/dishes');
+    return raw.map(mapDish);
+  },
+
+  createDish: async (dish: Omit<Dish, 'id'>): Promise<Dish> => {
+    const raw = await request<RawDish>('/dishes', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: dish.name,
+        description: dish.description ?? null,
+        price: dish.price,
+        is_active: dish.isActive,
+        ingredients: dish.ingredients.map((i) => ({
+          product_id: i.productId,
+          quantity: i.quantity,
+        })),
+      }),
+    });
+    return mapDish(raw);
+  },
+
+  updateDish: async (dish: Dish): Promise<Dish> => {
+    const raw = await request<RawDish>(`/dishes/${dish.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        name: dish.name,
+        description: dish.description ?? null,
+        price: dish.price,
+        is_active: dish.isActive,
+        ingredients: dish.ingredients.map((i) => ({
+          product_id: i.productId,
+          quantity: i.quantity,
+        })),
+      }),
+    });
+    return mapDish(raw);
+  },
+
+  getSupplies: async (): Promise<Supply[]> => {
+    const page = await request<RawPage<RawSupply>>('/supplies?limit=200');
+    return page.items.map(mapSupply);
+  },
+
+  createSupply: async (payload: {
+    supplyNumber: string;
+    supplierName: string;
+    items: SupplyItemInput[];
+  }): Promise<Supply> => {
+    const raw = await request<RawSupply>('/supplies', {
+      method: 'POST',
+      body: JSON.stringify({
+        supply_number: payload.supplyNumber || null,
+        supplier_name: payload.supplierName || null,
+        items: payload.items.map((item) => ({
+          product_id: item.productId,
+          quantity: item.quantity,
+          shelf_life_hours: item.shelfLifeHours ?? null,
+          expires_at: item.expiresAt ?? null,
+        })),
+      }),
+    });
+    return mapSupply(raw);
+  },
+
+  getBatches: async (supplyNumberById: Map<string, string>): Promise<Batch[]> => {
+    const page = await request<RawPage<RawBatch>>('/inventory/batches?include_closed=true&limit=500');
+    return page.items.map((b) => mapBatch(b, supplyNumberById));
+  },
+
+  getMovements: async (): Promise<InventoryMovement[]> => {
+    const page = await request<RawPage<RawMovement>>('/inventory/movements?limit=200');
+    return page.items.map(mapMovement);
+  },
+
+  getOrders: async (): Promise<Order[]> => {
+    const page = await request<RawPage<RawOrder>>('/orders?limit=200');
+    return page.items.map(mapOrder);
+  },
+
+  createOrder: async (items: OrderItemInput[]): Promise<{ ok: boolean; order: Order }> => {
+    const res = await fetch(`${BASE_URL}/api/v1/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: items.map((i) => ({ dish_id: i.dishId, quantity: i.quantity })),
+      }),
+    });
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : null;
+
+    if (res.status === 409) {
+      const shortages = mapShortages(data?.shortages);
+      return {
+        ok: false,
+        order: {
+          id: data?.order_id || `rej-${Date.now()}`,
+          orderNumber: data?.order_number || '#ORD-ERR',
+          status: 'REJECTED',
+          items,
+          totalPrice: 0,
+          deductionsSummary:
+            shortages.length > 0
+              ? `Дефицит: ${shortages
+                  .map((s) => `${s.name} (${s.availableQty}/${s.requiredQty} ${unitRu(s.unit)})`)
+                  .join(', ')}`
+              : data?.detail || 'Дефицит ингредиентов',
+          shortages,
+          createdAt: new Date().toISOString(),
+        },
+      };
+    }
+
+    if (!res.ok) {
+      throw new ApiError(res.status, data?.detail || `HTTP ${res.status}`, data);
+    }
+
+    return { ok: true, order: mapOrder(data as RawOrder) };
+  },
+
+  writeOffBatch: async (payload: { batchId: string; quantity: number; reason: string }) => {
+    return request<{ total_written_off: number }>('/inventory/write-off', {
+      method: 'POST',
+      body: JSON.stringify({
+        batch_id: payload.batchId,
+        quantity: payload.quantity,
+        reason: payload.reason,
+      }),
+    });
+  },
+
+  getAnalyticsWriteOffs: async (period: AnalyticsPeriod): Promise<LiveWriteOffAnalytics> => {
+    const params =
+      period === 'month' ? 'hours=720&period=week' : `period=${toBackendPeriod(period)}`;
+    const raw = await request<{
+      period: string;
+      total_expiry_qty: number;
+      total_manual_qty: number;
+      top_losses: {
+        product_id: string;
+        name: string;
+        unit: Unit;
+        received_qty: number;
+        expiry_written_off_qty: number;
+        manual_written_off_qty: number;
+        total_written_off_qty: number;
+        written_off_percent: number | null;
+      }[];
+    }>(`/analytics/write-offs?${params}`);
+
+    return {
+      period: raw.period,
+      totalExpiryQty: Number(raw.total_expiry_qty),
+      totalManualQty: Number(raw.total_manual_qty),
+      topLosses: raw.top_losses.map((l) => ({
+        productId: l.product_id,
+        name: l.name,
+        unit: l.unit,
+        receivedQty: Number(l.received_qty),
+        expiryWrittenOffQty: Number(l.expiry_written_off_qty),
+        manualWrittenOffQty: Number(l.manual_written_off_qty),
+        totalWrittenOffQty: Number(l.total_written_off_qty),
+        writtenOffPercent: l.written_off_percent,
+      })),
+    };
+  },
+
+  getAnalyticsShortages: async (period: AnalyticsPeriod): Promise<LiveShortageAnalytics> => {
+    const params =
+      period === 'month' ? 'hours=720&period=week' : `period=${toBackendPeriod(period)}`;
+    const raw = await request<{
+      period: string;
+      rejected_orders: number;
+      total_orders: number;
+      items: {
+        product_id: string;
+        name: string;
+        unit: Unit;
+        rejections: number;
+        total_shortage_qty: number;
+        in_deficit_now: boolean;
+      }[];
+    }>(`/analytics/shortages?${params}`);
+
+    return {
+      period: raw.period,
+      rejectedOrders: raw.rejected_orders,
+      totalOrders: raw.total_orders,
+      items: raw.items.map((i) => ({
+        productId: i.product_id,
+        name: i.name,
+        unit: i.unit,
+        rejections: i.rejections,
+        totalShortageQty: Number(i.total_shortage_qty),
+        inDeficitNow: i.in_deficit_now,
+      })),
+    };
+  },
+
+  getAnalyticsForecast: async (): Promise<LiveForecastOut> => {
+    const raw = await request<{
+      generated_at: string;
+      window_hours: number;
+      ingredients: {
+        product_id: string;
+        name: string;
+        unit: Unit;
+        available_qty: number;
+        consumption_per_hour: number;
+        hours_until_stockout: number | null;
+        limited_by_expiry: boolean;
+      }[];
+    }>('/analytics/forecast?window_hours=4');
+
+    return {
+      generatedAt: raw.generated_at,
+      windowHours: raw.window_hours,
+      ingredients: raw.ingredients.map((i) => ({
+        productId: i.product_id,
+        name: i.name,
+        unit: i.unit,
+        availableQty: Number(i.available_qty),
+        consumptionPerHour: Number(i.consumption_per_hour),
+        hoursUntilStockout: i.hours_until_stockout,
+        limitedByExpiry: i.limited_by_expiry,
+      })),
+    };
+  },
+
+  getSimulatorStatus: async (): Promise<BackendSimulatorStatus> => {
+    const raw = await request<{
+      running: boolean;
+      steps_done: number;
+      orders_created: number;
+      orders_rejected: number;
+      supplies_created: number;
+      virtual_now: string;
+      config: { step_minutes: number; interval_seconds: number };
+    }>('/simulator/status');
+
+    return {
+      running: raw.running,
+      stepsDone: raw.steps_done,
+      ordersCreated: raw.orders_created,
+      ordersRejected: raw.orders_rejected,
+      suppliesCreated: raw.supplies_created,
+      virtualNow: raw.virtual_now,
+      stepMinutes: raw.config.step_minutes,
+      intervalSeconds: raw.config.interval_seconds,
+    };
+  },
+
+  startSimulator: async (stepMinutes: number, intervalSeconds = 4.0) => {
+    return request('/simulator/start', {
+      method: 'POST',
+      body: JSON.stringify({
+        interval_seconds: intervalSeconds,
+        step_minutes: stepMinutes,
+        orders_min: 1,
+        orders_max: 3,
+        supplies_enabled: true,
+      }),
+    });
+  },
+
+  stopSimulator: () => request('/simulator/stop', { method: 'POST' }),
+
+  stepSimulator: (stepMinutes?: number) =>
+    request('/simulator/step', {
+      method: 'POST',
+      body: JSON.stringify(stepMinutes !== undefined ? { step_minutes: stepMinutes } : {}),
+    }),
+
+  subscribeEvents: (
+    onEvent: (type: string, data: Record<string, unknown> | null) => void,
+    onStatusChange?: (status: 'online' | 'offline') => void
+  ): (() => void) => {
     if (USE_MOCKS || typeof EventSource === 'undefined') {
       return () => {};
     }
     const source = new EventSource(`${BASE_URL}/api/v1/events`);
+    source.onopen = () => onStatusChange?.('online');
+    source.onerror = () => onStatusChange?.('offline');
+
     const events = [
       'stock.updated',
       'batch.expiring',
@@ -76,8 +592,10 @@ export const apiClient = {
     ];
     events.forEach((evt) => {
       source.addEventListener(evt, (e) => {
+        onStatusChange?.('online');
         try {
-          onEvent(evt, JSON.parse((e as MessageEvent).data));
+          const parsed = JSON.parse((e as MessageEvent).data);
+          onEvent(evt, (parsed?.data ?? parsed ?? null) as Record<string, unknown> | null);
         } catch {
           onEvent(evt, null);
         }

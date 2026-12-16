@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { USE_MOCKS, apiClient } from '../api/client';
+import { ApiError, USE_MOCKS, apiClient } from '../api/client';
 import { createInitialSeed } from '../data/mockSeed';
 import type {
   Batch,
@@ -76,7 +76,7 @@ export function getBatchFreshness(batch: Batch, product: Product | undefined, no
   const remMs = new Date(batch.expiresAt).getTime() - nowMs;
   if (remMs <= 0) return 'EXPIRED';
   const warnHours = product?.expiryWarningHours ?? 6;
-  const critHours = Math.min(3.5, Math.max(2, warnHours * 0.5));
+  const critHours = Math.max(2, warnHours * 0.25);
   if (remMs <= critHours * 3600 * 1000) return 'CRITICAL';
   if (remMs <= warnHours * 3600 * 1000) return 'EXPIRING_SOON';
   return 'FRESH';
@@ -113,16 +113,24 @@ export function formatOrderStatus(status: Order['status']): string {
 }
 
 export interface ShiftPreset {
-  id: 'full' | 'morning' | 'evening';
+  id: 'morning' | 'evening' | 'full' | 'closed';
   label: string;
   hours: string;
 }
 
-export const SHIFT_PRESETS: ShiftPreset[] = [
-  { id: 'full', label: 'Полная', hours: '09:00 – 23:00' },
-  { id: 'morning', label: 'Утренняя', hours: '09:00 – 16:00' },
-  { id: 'evening', label: 'Вечерняя', hours: '16:00 – 23:00' },
-];
+const SHIFT_MORNING: ShiftPreset = { id: 'morning', label: 'Утренняя', hours: '09:00 – 16:00' };
+const SHIFT_EVENING: ShiftPreset = { id: 'evening', label: 'Вечерняя', hours: '16:00 – 23:00' };
+const SHIFT_FULL: ShiftPreset = { id: 'full', label: 'Полная', hours: '09:00 – 23:00' };
+const SHIFT_CLOSED: ShiftPreset = { id: 'closed', label: 'Закрыто', hours: '23:00 – 09:00' };
+
+export const SHIFT_PRESETS: ShiftPreset[] = [SHIFT_MORNING, SHIFT_EVENING, SHIFT_FULL, SHIFT_CLOSED];
+
+export function getAutoShiftByTime(ms: number): ShiftPreset {
+  const hour = new Date(ms).getHours();
+  if (hour >= 9 && hour < 16) return SHIFT_MORNING;
+  if (hour >= 16 && hour < 23) return SHIFT_EVENING;
+  return SHIFT_CLOSED;
+}
 
 export type ConnectionMode = 'demo' | 'online' | 'offline';
 
@@ -162,16 +170,17 @@ interface AppContextValue {
   // Simulator
   simulatorRunning: boolean;
   simulatorSpeed: 1 | 10 | 60;
-  toggleSimulator: () => void;
-  setSimulatorSpeed: (s: 1 | 10 | 60) => void;
-  stepRandomOrder: () => void;
-  stepRandomSupply: () => void;
+  toggleSimulator: () => Promise<void> | void;
+  setSimulatorSpeed: (s: 1 | 10 | 60) => Promise<void> | void;
+  stepRandomOrder: () => Promise<void>;
+  stepRandomSupply: () => Promise<void>;
+  stepTimeForward: () => Promise<void>;
   // Mutations
-  createSupply: (supplyNumber: string, supplierName: string, items: SupplyItemInput[]) => void;
-  createOrder: (items: OrderItemInput[]) => { ok: boolean; order: Order };
-  writeOffBatch: (batchId: string, quantity: number, reason: string) => void;
-  addProduct: (p: Omit<Product, 'id'>) => void;
-  saveDish: (dish: Dish) => void;
+  createSupply: (supplyNumber: string, supplierName: string, items: SupplyItemInput[]) => Promise<void>;
+  createOrder: (items: OrderItemInput[]) => Promise<{ ok: boolean; order: Order }>;
+  writeOffBatch: (batchId: string, quantity: number, reason: string) => Promise<void>;
+  addProduct: (p: Omit<Product, 'id'>) => Promise<void>;
+  saveDish: (dish: Dish) => Promise<Dish | undefined>;
   acknowledgeAlert: (id: string) => void;
   acknowledgeAllAlerts: () => void;
   dismissToast: (id: string) => void;
@@ -179,18 +188,30 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+function speedToStepMinutes(speed: 1 | 10 | 60): number {
+  if (speed === 1) return 5;
+  if (speed === 10) return 30;
+  return 120;
+}
+
+function stepMinutesToSpeed(stepMinutes: number): 1 | 10 | 60 {
+  if (stepMinutes >= 90) return 60;
+  if (stepMinutes >= 20) return 10;
+  return 1;
+}
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [initial] = useState(() => createInitialSeed(Date.now()));
+  const [initial] = useState(() => (USE_MOCKS ? createInitialSeed(Date.now()) : null));
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const [products, setProducts] = useState<Product[]>(initial.products);
-  const [dishes, setDishes] = useState<Dish[]>(initial.dishes);
-  const [batches, setBatches] = useState<Batch[]>(initial.batches);
-  const [supplies, setSupplies] = useState<Supply[]>(initial.supplies);
-  const [orders, setOrders] = useState<Order[]>(initial.orders);
-  const [movements, setMovements] = useState<InventoryMovement[]>(initial.movements);
-  const [alerts, setAlerts] = useState<ExpiryAlert[]>(initial.alerts);
+  const [products, setProducts] = useState<Product[]>(initial?.products ?? []);
+  const [dishes, setDishes] = useState<Dish[]>(initial?.dishes ?? []);
+  const [batches, setBatches] = useState<Batch[]>(initial?.batches ?? []);
+  const [supplies, setSupplies] = useState<Supply[]>(initial?.supplies ?? []);
+  const [orders, setOrders] = useState<Order[]>(initial?.orders ?? []);
+  const [movements, setMovements] = useState<InventoryMovement[]>(initial?.movements ?? []);
+  const [alerts, setAlerts] = useState<ExpiryAlert[]>(initial?.alerts ?? []);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const [isLoadingSkeleton, setIsLoadingSkeleton] = useState(false);
+  const [isLoadingSkeleton, setIsLoadingSkeleton] = useState(!USE_MOCKS);
 
   const [newSupplyOpen, setNewSupplyOpen] = useState(false);
   const [newSupplyPrefill, setNewSupplyPrefill] = useState<SupplyItemInput[] | null>(null);
@@ -199,13 +220,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [simulatorOpen, setSimulatorOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
 
-  const [simulatorRunning, setSimulatorRunning] = useState(true);
-  const [simulatorSpeed, setSimulatorSpeed] = useState<1 | 10 | 60>(1);
-  const [shiftIndex, setShiftIndex] = useState(0);
+  const [simulatorRunning, setSimulatorRunning] = useState(USE_MOCKS);
+  const [simulatorSpeed, setSimulatorSpeedState] = useState<1 | 10 | 60>(1);
+  const [shiftMode, setShiftMode] = useState<'auto' | 'full'>('auto');
   const [connectionMode, setConnectionMode] = useState<ConnectionMode>(USE_MOCKS ? 'demo' : 'online');
-  const prevAlertsOpenRef = useRef(false);
 
-  const activeShift = SHIFT_PRESETS[shiftIndex];
+  const prevAlertsOpenRef = useRef(false);
+  const dismissedAlertKeysRef = useRef<Set<string>>(new Set());
+  const refreshTimerRef = useRef<number | null>(null);
+
+  const activeShift = shiftMode === 'full' ? SHIFT_FULL : getAutoShiftByTime(nowMs);
 
   const pushToast = useCallback((variant: ToastItem['variant'], message: string) => {
     const id = `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -220,36 +244,195 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const cycleShift = useCallback(() => {
-    const next = (shiftIndex + 1) % SHIFT_PRESETS.length;
-    const preset = SHIFT_PRESETS[next];
-    setShiftIndex(next);
-    pushToast('success', `Смена: ${preset.label} (${preset.hours})`);
-  }, [shiftIndex, pushToast]);
+    const nextMode = shiftMode === 'full' ? 'auto' : 'full';
+    const nextShift = nextMode === 'full' ? SHIFT_FULL : getAutoShiftByTime(nowMs);
+    setShiftMode(nextMode);
+    pushToast(
+      'success',
+      nextMode === 'full'
+        ? `Смена: ${nextShift.label} (${nextShift.hours})`
+        : `Смена по времени: ${nextShift.label} (${nextShift.hours})`,
+    );
+  }, [shiftMode, nowMs, pushToast]);
 
   // Prune acknowledged alerts when drawer closes so next open starts clean
   useEffect(() => {
     if (prevAlertsOpenRef.current && !alertsOpen) {
-      setAlerts((prev) => prev.filter((a) => !a.acknowledged));
+      setAlerts((prev) => {
+        prev.forEach((a) => {
+          if (a.acknowledged) dismissedAlertKeysRef.current.add(`${a.batchId}:${a.level}`);
+        });
+        return prev.filter((a) => !a.acknowledged);
+      });
     }
     prevAlertsOpenRef.current = alertsOpen;
   }, [alertsOpen]);
 
-  // Track real SSE connection when not using mocks
+  const syncBatchAlerts = useCallback(
+    (nextProducts: Product[], nextBatches: Batch[], refNowMs: number) => {
+      const prodMap = new Map(nextProducts.map((p) => [p.id, p]));
+      const generated: ExpiryAlert[] = [];
+
+      nextBatches.forEach((b) => {
+        const prod = prodMap.get(b.productId);
+        const lvl = getBatchFreshness(b, prod, refNowMs);
+        if (lvl !== 'CRITICAL' && lvl !== 'EXPIRING_SOON') return;
+        const alertLevel: ExpiryAlert['level'] = lvl === 'CRITICAL' ? 'CRITICAL' : 'WARNING';
+        const key = `${b.id}:${alertLevel}`;
+        if (dismissedAlertKeysRef.current.has(key)) return;
+        const remMs = new Date(b.expiresAt).getTime() - refNowMs;
+        generated.push({
+          id: `live-${key}`,
+          batchId: b.id,
+          productId: b.productId,
+          level: alertLevel,
+          message: `${prod?.name ?? 'Продукт'} ${b.code ?? b.id} истекает через ${formatRemaining(remMs)}`,
+          details: `Остаток ${formatQty(b.remainingQty, prod?.unit ?? 'g')} · приоритет ФЕФО`,
+          triggeredAt: b.expiresAt,
+          acknowledged: false,
+        });
+      });
+
+      setAlerts((prev) => {
+        const prevMap = new Map(prev.map((a) => [`${a.batchId}:${a.level}`, a]));
+        const expiredKeep = prev.filter((a) => a.level === 'EXPIRED' && !dismissedAlertKeysRef.current.has(`${a.batchId}:${a.level}`));
+        const merged = generated.map((g) => {
+          const old = prevMap.get(`${g.batchId}:${g.level}`);
+          return old ? { ...g, acknowledged: old.acknowledged } : g;
+        });
+        return [...expiredKeep, ...merged];
+      });
+    },
+    []
+  );
+
+  const refreshFromBackend = useCallback(
+    async (withSkeleton = false) => {
+      if (USE_MOCKS) return;
+      if (withSkeleton) setIsLoadingSkeleton(true);
+      try {
+        const [health, prods, dsh, sups, movs, ords, simStatus] = await Promise.all([
+          apiClient.getHealth(),
+          apiClient.getProducts(),
+          apiClient.getDishes(),
+          apiClient.getSupplies(),
+          apiClient.getMovements(),
+          apiClient.getOrders(),
+          apiClient.getSimulatorStatus(),
+        ]);
+
+        const supplyMap = new Map(sups.map((s) => [s.id, s.supplyNumber]));
+        const bts = await apiClient.getBatches(supplyMap);
+        const serverNowMs = new Date(simStatus.virtualNow || health.time).getTime();
+
+        setProducts(prods);
+        setDishes(dsh);
+        setSupplies(sups);
+        setBatches(bts);
+        setMovements(movs);
+        setOrders(ords);
+        setNowMs(Number.isFinite(serverNowMs) ? serverNowMs : Date.now());
+        setSimulatorRunning(simStatus.running);
+        setSimulatorSpeedState(stepMinutesToSpeed(simStatus.stepMinutes));
+        setConnectionMode('online');
+        syncBatchAlerts(prods, bts, Number.isFinite(serverNowMs) ? serverNowMs : Date.now());
+      } catch (err) {
+        setConnectionMode('offline');
+        if (withSkeleton) {
+          pushToast(
+            'error',
+            err instanceof ApiError ? `Ошибка сервера: ${err.message}` : 'Не удалось подключиться к серверу API'
+          );
+        }
+      } finally {
+        if (withSkeleton) setIsLoadingSkeleton(false);
+      }
+    },
+    [pushToast, syncBatchAlerts]
+  );
+
+  // Initial load + SSE live stream when connected to FastAPI
   useEffect(() => {
     if (USE_MOCKS) {
       setConnectionMode('demo');
       return;
     }
-    setConnectionMode('online');
-    const unsub = apiClient.subscribeEvents(() => {
-      setConnectionMode('online');
-    });
-    return unsub;
-  }, []);
 
-  // Optimized simulation clock: avoids unnecessary 1Hz full-tree re-renders in 1x mode
+    refreshFromBackend(true);
+
+    const scheduleRefresh = () => {
+      if (refreshTimerRef.current) window.clearTimeout(refreshTimerRef.current);
+      refreshTimerRef.current = window.setTimeout(() => {
+        refreshTimerRef.current = null;
+        refreshFromBackend(false);
+      }, 250);
+    };
+
+    const unsub = apiClient.subscribeEvents(
+      (type, data) => {
+        if (type === 'batch.expired' && data) {
+          const batchId = String(data.batch_id || '');
+          const batchCode = String(data.batch_code || batchId);
+          const prodName = String(data.product_name || 'Партия');
+          const key = `${batchId}:EXPIRED`;
+          if (batchId && !dismissedAlertKeysRef.current.has(key)) {
+            setAlerts((prev) => {
+              if (prev.some((a) => `${a.batchId}:${a.level}` === key)) return prev;
+              return [
+                {
+                  id: `sse-${key}`,
+                  batchId,
+                  productId: String(data.product_id || ''),
+                  level: 'EXPIRED',
+                  message: `${prodName} ${batchCode} просрочена`,
+                  details: 'Автосписание по истечении срока годности',
+                  triggeredAt: new Date().toISOString(),
+                  acknowledged: false,
+                },
+                ...prev,
+              ];
+            });
+          }
+          pushToast('warning', `Автосписание просрочки: ${prodName} ${batchCode}`);
+        } else if (type === 'batch.expiring' && data) {
+          const batchId = String(data.batch_id || '');
+          const batchCode = String(data.batch_code || batchId);
+          const prodName = String(data.product_name || 'Партия');
+          const level = data.freshness === 'CRITICAL' ? 'CRITICAL' : 'WARNING';
+          const key = `${batchId}:${level}`;
+          if (batchId && !dismissedAlertKeysRef.current.has(key)) {
+            setAlerts((prev) => {
+              if (prev.some((a) => `${a.batchId}:${a.level}` === key)) return prev;
+              return [
+                {
+                  id: `sse-${key}`,
+                  batchId,
+                  productId: String(data.product_id || ''),
+                  level,
+                  message: `${prodName} ${batchCode} скоро истекает`,
+                  details: `Приоритетное списание по ФЕФО`,
+                  triggeredAt: new Date().toISOString(),
+                  acknowledged: false,
+                },
+                ...prev,
+              ];
+            });
+          }
+        }
+        scheduleRefresh();
+      },
+      (status) => setConnectionMode(status)
+    );
+
+    return () => {
+      unsub();
+      if (refreshTimerRef.current) window.clearTimeout(refreshTimerRef.current);
+    };
+  }, [pushToast, refreshFromBackend]);
+
+  // Optimized simulation clock in mock mode
   useEffect(() => {
-    if (!simulatorRunning) return;
+    if (!USE_MOCKS || !simulatorRunning) return;
     const intervalMs = simulatorSpeed === 1 ? 10000 : 2000;
     const stepMs = intervalMs * simulatorSpeed;
     const interval = setInterval(() => {
@@ -258,8 +441,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => clearInterval(interval);
   }, [simulatorRunning, simulatorSpeed]);
 
-  // Auto-writeoff expired active batches
+  // Auto-writeoff expired active batches in mock mode only
   useEffect(() => {
+    if (!USE_MOCKS) return;
     const expiredNow = batches.filter(
       (b) => b.status === 'ACTIVE' && b.remainingQty > 0 && new Date(b.expiresAt).getTime() <= nowMs
     );
@@ -278,6 +462,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         direction: 'OUT',
         productId: b.productId,
         batchId: b.id,
+        batchCode: b.code ?? b.id,
         quantityDelta: -b.remainingQty,
         balanceAfterBatch: 0,
         reason: 'Автосписание по истечении срока годности',
@@ -288,14 +473,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         batchId: b.id,
         productId: b.productId,
         level: 'EXPIRED',
-        message: `${prod?.name ?? 'Продукт'} ${b.id} просрочена`,
+        message: `${prod?.name ?? 'Продукт'} ${b.code ?? b.id} просрочена`,
         details: `Автосписание (-${formatQty(b.remainingQty, prod?.unit ?? 'g')})`,
         triggeredAt: new Date(nowMs).toISOString(),
         acknowledged: false,
       });
       pushToast(
         'warning',
-        `Автосписание: ${prod?.name ?? 'Партия'} ${b.id} (-${formatQty(b.remainingQty, prod?.unit ?? 'g')})`
+        `Автосписание: ${prod?.name ?? 'Партия'} ${b.code ?? b.id} (-${formatQty(b.remainingQty, prod?.unit ?? 'g')})`
       );
     });
 
@@ -362,7 +547,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const dishAvailabilities = useMemo<DishAvailability[]>(() => {
     const summaryMap = new Map(inventorySummary.map((s) => [s.product.id, s]));
-    // Count how many active dishes use each product
     const usageCount = new Map<string, number>();
     dishes.forEach((d) => {
       if (!d.isActive) return;
@@ -383,7 +567,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const avail = sum?.availableQty ?? 0;
         const unit = sum?.product.unit ?? 'g';
         const name = sum?.product.name ?? ing.productId;
-        const canMake = Math.floor(avail / ing.quantity);
+        const canMake = ing.quantity > 0 ? Math.floor(avail / ing.quantity) : 0;
 
         if (canMake < maxServings) {
           maxServings = canMake;
@@ -400,7 +584,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           });
         }
 
-        // Hot Offer scoring for expiring active batches
         if (sum) {
           const soonBatch = sum.batches.find((b) => {
             const lvl = getBatchFreshness(b, sum.product, nowMs);
@@ -411,7 +594,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const remHours = remMs / (3600 * 1000);
             const urgency = Math.max(10, 62 - remHours * 6.5);
             const exclusivity = 1 / Math.sqrt(Math.max(1, usageCount.get(ing.productId) || 1));
-            const servingsInBatch = Math.min(30, soonBatch.remainingQty / ing.quantity);
+            const servingsInBatch = Math.min(30, soonBatch.remainingQty / Math.max(1, ing.quantity));
             const utilizationBoost = Math.min(20, servingsInBatch * 0.6);
             rawHotScore += urgency * (0.65 + 0.35 * exclusivity) + utilizationBoost;
 
@@ -419,6 +602,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               productId: ing.productId,
               productName: name,
               batchId: soonBatch.id,
+              batchCode: soonBatch.code ?? soonBatch.id,
               remainingMs: remMs,
               atRiskQty: soonBatch.remainingQty,
               recipeQty: ing.quantity,
@@ -488,12 +672,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [inventorySummary, dishAvailabilities]);
 
   const createSupply = useCallback(
-    (supplyNumber: string, supplierName: string, items: SupplyItemInput[]) => {
+    async (supplyNumber: string, supplierName: string, items: SupplyItemInput[]) => {
       const cleanNum = supplyNumber.startsWith('#') ? supplyNumber : `#${supplyNumber}`;
+      const validItems = items.filter((i) => i.quantity > 0);
+      if (validItems.length === 0) return;
+
+      if (!USE_MOCKS) {
+        try {
+          const created = await apiClient.createSupply({
+            supplyNumber: cleanNum,
+            supplierName: supplierName || 'ООО «ЭкоФуд»',
+            items: validItems,
+          });
+          pushToast(
+            'success',
+            `Поставка ${created.supplyNumber} принята (${created.batchIds.length} ${pluralizeRu(created.batchIds.length, 'партия', 'партии', 'партий')})`
+          );
+          await refreshFromBackend(false);
+        } catch (err) {
+          pushToast(
+            'error',
+            err instanceof ApiError ? err.message : 'Не удалось провести поставку'
+          );
+        }
+        return;
+      }
+
       const supplyId = `sup-${Date.now()}`;
       const receivedAt = new Date(nowMs).toISOString();
       const prodMap = new Map(products.map((p) => [p.id, p]));
-
       const createdBatches: Batch[] = [];
       const createdMovs: InventoryMovement[] = [];
 
@@ -502,8 +709,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         231
       );
 
-      items.forEach((item, idx) => {
-        if (item.quantity <= 0) return;
+      validItems.forEach((item, idx) => {
         const prod = prodMap.get(item.productId);
         if (!prod) return;
         const batchNum = nextBatchStart + idx;
@@ -514,6 +720,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         createdBatches.push({
           id: batchId,
+          code: batchId,
           supplyId,
           supplyNumber: cleanNum,
           productId: prod.id,
@@ -530,6 +737,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           direction: 'IN',
           productId: prod.id,
           batchId,
+          batchCode: batchId,
           supplyId,
           quantityDelta: item.quantity,
           balanceAfterBatch: item.quantity,
@@ -558,11 +766,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         `Поставка ${cleanNum} принята (${createdBatches.length} ${pluralizeRu(createdBatches.length, 'партия', 'партии', 'партий')})`
       );
     },
-    [batches, nowMs, products, pushToast]
+    [batches, nowMs, products, pushToast, refreshFromBackend]
   );
 
   const createOrder = useCallback(
-    (items: OrderItemInput[]): { ok: boolean; order: Order } => {
+    async (items: OrderItemInput[]): Promise<{ ok: boolean; order: Order }> => {
+      if (!USE_MOCKS) {
+        try {
+          const result = await apiClient.createOrder(items);
+          if (result.ok) {
+            pushToast('success', `Заказ ${result.order.orderNumber} оформлен · списано по ФЕФО`);
+          } else {
+            const firstShortage = result.order.shortages?.[0];
+            pushToast(
+              'error',
+              firstShortage
+                ? `Ошибка дефицита: недостаточно ${firstShortage.name}`
+                : 'Заказ отклонён: недостаточно ингредиентов'
+            );
+          }
+          await refreshFromBackend(false);
+          return result;
+        } catch (err) {
+          pushToast(
+            'error',
+            err instanceof ApiError ? err.message : 'Не удалось оформить заказ'
+          );
+          throw err;
+        }
+      }
+
       const nextOrderNum = getNextSequenceNumber(
         orders.map((o) => o.orderNumber),
         843
@@ -573,7 +806,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const dishMap = new Map(dishes.map((d) => [d.id, d]));
       const prodMap = new Map(products.map((p) => [p.id, p]));
 
-      // Aggregate ingredient requirements
       const reqMap = new Map<string, number>();
       let totalPrice = 0;
       const itemLabels: string[] = [];
@@ -589,7 +821,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
 
-      // Check availability across active non-expired batches
       const shortages: OrderShortage[] = [];
       for (const [productId, requiredQty] of reqMap.entries()) {
         const prod = prodMap.get(productId);
@@ -634,7 +865,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { ok: false, order: rejectedOrder };
       }
 
-      // Perform FEFO deduction
+      // Perform FEFO deduction in mock mode
       const updatedBatches = batches.map((b) => ({ ...b }));
       const newMovements: InventoryMovement[] = [];
       const dedSummaryParts: string[] = [];
@@ -672,6 +903,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             direction: 'OUT',
             productId,
             batchId: b.id,
+            batchCode: b.code ?? b.id,
             orderId,
             quantityDelta: -take,
             balanceAfterBatch: b.remainingQty,
@@ -697,14 +929,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       pushToast('success', `Заказ ${orderNum} оформлен · списано по ФЕФО`);
       return { ok: true, order: completedOrder };
     },
-    [batches, dishes, nowMs, orders, products, pushToast]
+    [batches, dishes, nowMs, orders, products, pushToast, refreshFromBackend]
   );
 
   const writeOffBatch = useCallback(
-    (batchId: string, quantity: number, reason: string) => {
+    async (batchId: string, quantity: number, reason: string) => {
       const target = batches.find((b) => b.id === batchId);
       if (!target || quantity <= 0) return;
       const prod = products.find((p) => p.id === target.productId);
+
+      if (!USE_MOCKS) {
+        try {
+          await apiClient.writeOffBatch({ batchId, quantity, reason });
+          pushToast(
+            'warning',
+            `Списано ${formatQty(quantity, prod?.unit ?? 'g')} из партии ${target.code ?? batchId}`
+          );
+          await refreshFromBackend(false);
+        } catch (err) {
+          pushToast(
+            'error',
+            err instanceof ApiError ? err.message : 'Не удалось выполнить списание'
+          );
+        }
+        return;
+      }
+
       const take = Math.min(target.remainingQty, quantity);
       const nextRemaining = Math.max(0, Math.round((target.remainingQty - take) * 100) / 100);
 
@@ -727,6 +977,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           direction: 'OUT',
           productId: target.productId,
           batchId,
+          batchCode: target.code ?? batchId,
           quantityDelta: -take,
           balanceAfterBatch: nextRemaining,
           reason: `Ручное списание: ${reason}`,
@@ -735,29 +986,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...prev,
       ]);
 
-      pushToast('warning', `Списано ${formatQty(take, prod?.unit ?? 'g')} из партии ${batchId}`);
+      pushToast('warning', `Списано ${formatQty(take, prod?.unit ?? 'g')} из партии ${target.code ?? batchId}`);
     },
-    [batches, nowMs, products, pushToast]
+    [batches, nowMs, products, pushToast, refreshFromBackend]
   );
 
   const addProduct = useCallback(
-    (p: Omit<Product, 'id'>) => {
+    async (p: Omit<Product, 'id'>) => {
+      if (!USE_MOCKS) {
+        try {
+          const created = await apiClient.createProduct(p);
+          pushToast('success', `Ингредиент «${created.name}» добавлен`);
+          await refreshFromBackend(false);
+        } catch (err) {
+          pushToast(
+            'error',
+            err instanceof ApiError ? err.message : 'Не удалось добавить продукт'
+          );
+        }
+        return;
+      }
+
       const newProd: Product = { ...p, id: `p-${Date.now()}` };
       setProducts((prev) => [...prev, newProd]);
       pushToast('success', `Ингредиент «${p.name}» добавлен`);
     },
-    [pushToast]
+    [pushToast, refreshFromBackend]
   );
 
   const saveDish = useCallback(
-    (dish: Dish) => {
+    async (dish: Dish): Promise<Dish | undefined> => {
+      if (!USE_MOCKS) {
+        try {
+          const isExisting = !dish.id.startsWith('d-') && dishes.some((d) => d.id === dish.id);
+          const saved = isExisting ? await apiClient.updateDish(dish) : await apiClient.createDish(dish);
+          pushToast('success', `Техкарта «${saved.name}» сохранена`);
+          await refreshFromBackend(false);
+          return saved;
+        } catch (err) {
+          pushToast(
+            'error',
+            err instanceof ApiError ? err.message : 'Не удалось сохранить техкарту'
+          );
+          return undefined;
+        }
+      }
+
       setDishes((prev) => {
         const exists = prev.some((d) => d.id === dish.id);
         return exists ? prev.map((d) => (d.id === dish.id ? dish : d)) : [...prev, dish];
       });
       pushToast('success', `Техкарта «${dish.name}» сохранена`);
+      return dish;
     },
-    [pushToast]
+    [dishes, pushToast, refreshFromBackend]
   );
 
   const acknowledgeAlert = useCallback((id: string) => {
@@ -768,17 +1050,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAlerts((prev) => prev.map((a) => ({ ...a, acknowledged: true })));
   }, []);
 
-  const stepRandomOrder = useCallback(() => {
+  const toggleSimulator = useCallback(async () => {
+    if (USE_MOCKS) {
+      setSimulatorRunning((v) => !v);
+      return;
+    }
+    try {
+      if (simulatorRunning) {
+        await apiClient.stopSimulator();
+        setSimulatorRunning(false);
+      } else {
+        await apiClient.startSimulator(speedToStepMinutes(simulatorSpeed));
+        setSimulatorRunning(true);
+      }
+    } catch (err) {
+      pushToast('error', err instanceof ApiError ? err.message : 'Ошибка управления симулятором');
+    }
+  }, [pushToast, simulatorRunning, simulatorSpeed]);
+
+  const setSimulatorSpeed = useCallback(
+    async (spd: 1 | 10 | 60) => {
+      setSimulatorSpeedState(spd);
+      if (!USE_MOCKS && simulatorRunning) {
+        try {
+          await apiClient.startSimulator(speedToStepMinutes(spd));
+        } catch {
+          // ignore transient error
+        }
+      }
+    },
+    [simulatorRunning]
+  );
+
+  const stepRandomOrder = useCallback(async () => {
     const avail = dishAvailabilities.filter((d) => !d.inStoplist);
     if (avail.length === 0) {
       pushToast('warning', 'Нет доступных блюд для генерации заказа');
       return;
     }
     const pick = avail[Math.floor(Math.random() * avail.length)];
-    createOrder([{ dishId: pick.dish.id, quantity: 1 }]);
+    await createOrder([{ dishId: pick.dish.id, quantity: 1 }]);
   }, [createOrder, dishAvailabilities, pushToast]);
 
-  const stepRandomSupply = useCallback(() => {
+  const stepRandomSupply = useCallback(async () => {
     const nextSupNum = getNextSequenceNumber(
       supplies.map((s) => s.supplyNumber),
       220
@@ -791,12 +1105,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             quantity: r.recommendedQty,
             shelfLifeHours: r.product.defaultShelfLifeHours,
           }))
-        : [
-            { productId: 'p-chicken', quantity: 4000, shelfLifeHours: 48 },
-            { productId: 'p-lavash', quantity: 60, shelfLifeHours: 72 },
-          ];
-    createSupply(supNum, 'ООО «ЭкоФуд» (Симулятор)', items);
-  }, [createSupply, reorderSuggestions, supplies]);
+        : products.slice(0, 2).map((p) => ({
+            productId: p.id,
+            quantity: p.unit === 'pcs' ? 50 : Math.max(1000, p.minStockThreshold),
+            shelfLifeHours: p.defaultShelfLifeHours,
+          }));
+    if (items.length === 0) return;
+    await createSupply(supNum, 'ООО «ЭкоФуд» (Симулятор)', items);
+  }, [createSupply, products, reorderSuggestions, supplies]);
+
+  const stepTimeForward = useCallback(async () => {
+    const mins = speedToStepMinutes(simulatorSpeed);
+    if (USE_MOCKS) {
+      setNowMs((prev) => prev + mins * 60 * 1000);
+      pushToast('success', `Время сдвинуто на +${mins} мин`);
+      return;
+    }
+    try {
+      await apiClient.stepSimulator(mins);
+      await refreshFromBackend(false);
+      pushToast('success', `Симулятор: выполнен шаг (+${mins} мин)`);
+    } catch (err) {
+      pushToast('error', err instanceof ApiError ? err.message : 'Ошибка шага симулятора');
+    }
+  }, [pushToast, refreshFromBackend, simulatorSpeed]);
 
   const openNewSupply = useCallback((prefill?: SupplyItemInput[]) => {
     setNewSupplyPrefill(prefill ?? null);
@@ -808,14 +1140,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNewSupplyPrefill(null);
   }, []);
 
-  const openWriteOff = useCallback((batchId?: string) => {
-    const firstActive = batches.find((b) => b.status === 'ACTIVE' && b.remainingQty > 0);
-    setWriteOffBatchId(batchId || firstActive?.id || null);
-  }, [batches]);
+  const openWriteOff = useCallback(
+    (batchId?: string) => {
+      const firstActive = batches.find((b) => b.status === 'ACTIVE' && b.remainingQty > 0);
+      setWriteOffBatchId(batchId || firstActive?.id || null);
+    },
+    [batches]
+  );
 
   const closeWriteOff = useCallback(() => setWriteOffBatchId(null), []);
-
-  const toggleSimulator = useCallback(() => setSimulatorRunning((v) => !v), []);
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -856,6 +1189,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setSimulatorSpeed,
       stepRandomOrder,
       stepRandomSupply,
+      stepTimeForward,
       createSupply,
       createOrder,
       writeOffBatch,
@@ -896,8 +1230,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       simulatorRunning,
       simulatorSpeed,
       toggleSimulator,
+      setSimulatorSpeed,
       stepRandomOrder,
       stepRandomSupply,
+      stepTimeForward,
       createSupply,
       createOrder,
       writeOffBatch,

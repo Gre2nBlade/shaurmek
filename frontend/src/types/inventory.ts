@@ -58,6 +58,7 @@ export interface Supply {
 
 export interface Batch {
   id: string;
+  code?: string;
   supplyId: string;
   supplyNumber: string;
   productId: string;
@@ -100,6 +101,7 @@ export interface InventoryMovement {
   direction: 'IN' | 'OUT';
   productId: string;
   batchId: string;
+  batchCode?: string;
   supplyId?: string;
   orderId?: string;
   quantityDelta: number;
@@ -135,6 +137,7 @@ export interface HotOfferReason {
   productId: string;
   productName: string;
   batchId: string;
+  batchCode?: string;
   remainingMs: number;
   atRiskQty: number;
   recipeQty: number;
@@ -170,4 +173,65 @@ export interface ToastItem {
   id: string;
   variant: 'success' | 'error' | 'warning';
   message: string;
+}
+
+export interface LiveWriteOffStat {
+  productId: string;
+  name: string;
+  unit: Unit;
+  receivedQty: number;
+  expiryWrittenOffQty: number;
+  manualWrittenOffQty: number;
+  totalWrittenOffQty: number;
+  writtenOffPercent: number | null;
+}
+
+export interface LiveWriteOffAnalytics {
+  period: string;
+  totalExpiryQty: number;
+  totalManualQty: number;
+  topLosses: LiveWriteOffStat[];
+}
+
+export interface LiveShortageStat {
+  productId: string;
+  name: string;
+  unit: Unit;
+  rejections: number;
+  totalShortageQty: number;
+  inDeficitNow: boolean;
+}
+
+export interface LiveShortageAnalytics {
+  period: string;
+  rejectedOrders: number;
+  totalOrders: number;
+  items: LiveShortageStat[];
+}
+
+export interface LiveIngredientForecast {
+  productId: string;
+  name: string;
+  unit: Unit;
+  availableQty: number;
+  consumptionPerHour: number;
+  hoursUntilStockout: number | null;
+  limitedByExpiry: boolean;
+}
+
+export interface LiveForecastOut {
+  generatedAt: string;
+  windowHours: number;
+  ingredients: LiveIngredientForecast[];
+}
+
+export interface BackendSimulatorStatus {
+  running: boolean;
+  stepsDone: number;
+  ordersCreated: number;
+  ordersRejected: number;
+  suppliesCreated: number;
+  virtualNow: string;
+  stepMinutes: number;
+  intervalSeconds: number;
 }

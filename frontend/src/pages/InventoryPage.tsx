@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { USE_MOCKS } from '../api/client';
 import {
   formatFreshnessLabel,
   formatQty,
@@ -24,7 +25,13 @@ export const InventoryPage: React.FC = () => {
   const [catFilter, setCatFilter] = useState<'ALL' | ProductCategory>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'NORMAL' | 'LOW' | 'EXPIRING' | 'OUT'>('ALL');
   const [search, setSearch] = useState('');
-  const [expandedProdId, setExpandedProdId] = useState<string | null>('p-chicken');
+  const [expandedProdId, setExpandedProdId] = useState<string | null>(USE_MOCKS ? 'p-chicken' : null);
+
+  useEffect(() => {
+    if (!expandedProdId && products.length > 0 && !USE_MOCKS) {
+      setExpandedProdId(products[0].id);
+    }
+  }, [expandedProdId, products]);
   const [batchFilter, setBatchFilter] = useState<'ALL' | FreshnessLevel>('ALL');
   const [ledgerFilter, setLedgerFilter] = useState<'ALL' | MovementType>('ALL');
 
@@ -238,7 +245,7 @@ export const InventoryPage: React.FC = () => {
                                       key={b.id}
                                       className="font-mono text-[12px] text-foreground-primary bg-surface-card border border-border-subtle px-sm py-xs rounded-sm tabular-nums"
                                     >
-                                      {b.id} · {formatQty(b.remainingQty, s.product.unit)} · {formatRemaining(rem)} ({formatFreshnessLabel(lvl)})
+                                      {b.code ?? b.id} · {formatQty(b.remainingQty, s.product.unit)} · {formatRemaining(rem)} ({formatFreshnessLabel(lvl)})
                                     </span>
                                   );
                                 })
@@ -302,7 +309,7 @@ export const InventoryPage: React.FC = () => {
                   return (
                     <tr key={batch.id}>
                       <td className="py-sm px-md font-mono text-[13px] font-medium text-foreground-primary tabular-nums whitespace-nowrap">
-                        {batch.id}
+                        {batch.code ?? batch.id}
                       </td>
                       <td className="py-sm px-md font-mono text-[12px] text-foreground-secondary tabular-nums whitespace-nowrap">
                         {batch.supplyNumber}
@@ -448,7 +455,7 @@ export const InventoryPage: React.FC = () => {
                       </td>
                       <td className="py-sm px-md text-[14px] text-foreground-primary">{prod?.name}</td>
                       <td className="py-sm px-md font-mono text-[12px] text-foreground-secondary tabular-nums whitespace-nowrap">
-                        {m.batchId}
+                        {m.batchCode ?? m.batchId}
                       </td>
                       <td
                         className={`py-sm px-md font-mono text-[13px] font-medium tabular-nums whitespace-nowrap ${

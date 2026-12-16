@@ -1,10 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { formatQty, useApp } from '../store/AppContext';
 import { EmptyState } from '../components/modals/EmptyState';
 
 export const SuppliesPage: React.FC = () => {
   const { products, batches, supplies, reorderSuggestions, openNewSupply } = useApp();
   const [expandedSupId, setExpandedSupId] = useState<string | null>(supplies[0]?.id ?? null);
+
+  useEffect(() => {
+    if (!expandedSupId && supplies.length > 0) {
+      setExpandedSupId(supplies[0].id);
+    }
+  }, [expandedSupId, supplies]);
 
   const prodMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const batchMap = useMemo(() => new Map(batches.map((b) => [b.id, b])), [batches]);
@@ -160,7 +166,7 @@ export const SuppliesPage: React.FC = () => {
                                   key={bid}
                                   className="font-mono text-[12px] text-foreground-primary bg-surface-card border border-border-subtle px-sm py-xs rounded-sm tabular-nums"
                                 >
-                                  {b.id} · {prod?.name}: {b.remainingQty.toLocaleString('ru-RU')}/
+                                  {b.code ?? b.id} · {prod?.name}: {b.remainingQty.toLocaleString('ru-RU')}/
                                   {formatQty(b.initialQty, unit)}
                                 </span>
                               );

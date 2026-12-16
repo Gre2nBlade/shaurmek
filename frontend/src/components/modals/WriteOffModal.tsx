@@ -56,7 +56,7 @@ export const WriteOffModal: React.FC = () => {
     const p = products.find((pr) => pr.id === b.productId);
     return {
       value: b.id,
-      label: `${b.id} · ${p?.name ?? b.productId}`,
+      label: `${b.code ?? b.id} · ${p?.name ?? b.productId}`,
       sublabel: `Остаток: ${formatQty(b.remainingQty, p?.unit ?? 'g')}`,
     };
   });

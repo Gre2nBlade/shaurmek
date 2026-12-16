@@ -1,6 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { USE_MOCKS, apiClient } from '../api/client';
+import { EmptyState } from '../components/modals/EmptyState';
 import { formatQty, formatRemaining, formatUnit, pluralizeRu, useApp } from '../store/AppContext';
-import type { AnalyticsPeriod } from '../types/inventory';
+import type {
+  AnalyticsPeriod,
+  LiveForecastOut,
+  LiveShortageAnalytics,
+  LiveWriteOffAnalytics,
+} from '../types/inventory';
 
 interface BarPoint {
   day: string;
@@ -8,7 +15,7 @@ interface BarPoint {
   manualGrams: number;
 }
 
-const PERIOD_DATA: Record<AnalyticsPeriod, BarPoint[]> = {
+const MOCK_PERIOD_DATA: Record<AnalyticsPeriod, BarPoint[]> = {
   shift: [
     { day: '09–11', expiredGrams: 180, manualGrams: 80 },
     { day: '11–13', expiredGrams: 320, manualGrams: 120 },
@@ -48,14 +55,40 @@ const PERIOD_DATA: Record<AnalyticsPeriod, BarPoint[]> = {
 };
 
 function formatGrams(val: number): string {
-  return `${val.toLocaleString('ru-RU')} г`;
+  return `${Math.round(val).toLocaleString('ru-RU')} г`;
 }
 
 export const AnalyticsPage: React.FC = () => {
-  const { inventorySummary, orders, batches, products } = useApp();
+  const { nowMs, inventorySummary, orders, batches, movements, products } = useApp();
   const [period, setPeriod] = useState<AnalyticsPeriod>('week');
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const chartContainerRef = useRef<HTMLDivElement>(null);
+
+  const [liveWriteOffs, setLiveWriteOffs] = useState<LiveWriteOffAnalytics | null>(null);
+  const [liveShortages, setLiveShortages] = useState<LiveShortageAnalytics | null>(null);
+  const [liveForecast, setLiveForecast] = useState<LiveForecastOut | null>(null);
+
+  useEffect(() => {
+    if (USE_MOCKS) return;
+    let cancelled = false;
+    Promise.all([
+      apiClient.getAnalyticsWriteOffs(period),
+      apiClient.getAnalyticsShortages(period),
+      apiClient.getAnalyticsForecast(),
+    ])
+      .then(([wo, sh, fc]) => {
+        if (cancelled) return;
+        setLiveWriteOffs(wo);
+        setLiveShortages(sh);
+        setLiveForecast(fc);
+      })
+      .catch(() => {
+        // Keep last valid snapshot if backend temporarily unavailable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [period, movements.length, orders.length]);
 
   useEffect(() => {
     if (activeIdx === null) return;
@@ -70,13 +103,24 @@ export const AnalyticsPage: React.FC = () => {
   const prodMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
   const topLosses = useMemo(() => {
+    if (!USE_MOCKS && liveWriteOffs) {
+      const rows = liveWriteOffs.topLosses.filter((l) => l.totalWrittenOffQty > 0).slice(0, 4);
+      const maxQ = Math.max(1, ...rows.map((r) => r.totalWrittenOffQty));
+      return rows.map((r) => ({
+        id: r.productId,
+        name: r.name,
+        unit: r.unit,
+        qty: r.totalWrittenOffQty,
+        pct: Math.round((r.totalWrittenOffQty / maxQ) * 100),
+      }));
+    }
+
     const lossMap = new Map<string, number>();
     batches
       .filter((b) => b.status === 'EXPIRED')
       .forEach((b) => {
         lossMap.set(b.productId, (lossMap.get(b.productId) || 0) + (b.expiredQty ?? 0));
       });
-    // Include representative historical baseline so chart always stays informative
     if ((lossMap.get('p-cilantro') ?? 0) < 1840) lossMap.set('p-cilantro', 1840);
     if (!lossMap.has('p-tomato')) lossMap.set('p-tomato', 1320);
     if (!lossMap.has('p-garlic-sauce')) lossMap.set('p-garlic-sauce', 920);
@@ -87,10 +131,26 @@ export const AnalyticsPage: React.FC = () => {
       .sort((a, b) => b.qty - a.qty)
       .slice(0, 4);
     const maxQ = Math.max(1, ...rows.map((r) => r.qty));
-    return rows.map((r) => ({ ...r, pct: Math.round((r.qty / maxQ) * 100) }));
-  }, [batches, prodMap]);
+    return rows.map((r) => ({
+      id: r.product!.id,
+      name: r.product!.name,
+      unit: r.product!.unit,
+      qty: r.qty,
+      pct: Math.round((r.qty / maxQ) * 100),
+    }));
+  }, [batches, liveWriteOffs, prodMap]);
 
   const shortageRating = useMemo(() => {
+    if (!USE_MOCKS && liveShortages) {
+      return liveShortages.items
+        .map((s) => ({
+          name: s.name,
+          rejects: s.rejections,
+          stops: s.inDeficitNow ? 1 : 0,
+        }))
+        .slice(0, 5);
+    }
+
     const base = new Map<string, { name: string; rejects: number; stops: number }>([
       ['p-lavash', { name: 'Лаваш армянский', rejects: 11, stops: 4 }],
       ['p-cheddar', { name: 'Сыр чеддер', rejects: 6, stops: 2 }],
@@ -105,9 +165,24 @@ export const AnalyticsPage: React.FC = () => {
         });
       });
     return [...base.values()].sort((a, b) => b.rejects - a.rejects).slice(0, 5);
-  }, [orders]);
+  }, [liveShortages, orders]);
 
   const forecastRows = useMemo(() => {
+    if (!USE_MOCKS && liveForecast) {
+      return liveForecast.ingredients
+        .filter((i) => i.consumptionPerHour > 0 || i.availableQty <= 0)
+        .map((i) => ({
+          id: i.productId,
+          name: i.name,
+          unit: i.unit,
+          availableQty: i.availableQty,
+          rate: i.consumptionPerHour,
+          msLeft: i.hoursUntilStockout !== null ? i.hoursUntilStockout * 3600 * 1000 : null,
+          limitedByExpiry: i.limitedByExpiry,
+        }))
+        .slice(0, 8);
+    }
+
     const hourlyRates: Record<string, number> = {
       'p-bbq-sauce': 360,
       'p-cheddar': 320,
@@ -123,15 +198,59 @@ export const AnalyticsPage: React.FC = () => {
         const hoursLeft = s.availableQty / rate;
         const msLeft = hoursLeft * 3600 * 1000;
         return {
-          summary: s,
+          id: s.product.id,
+          name: s.product.name,
+          unit: s.product.unit,
+          availableQty: s.availableQty,
           rate,
           msLeft,
+          limitedByExpiry: false,
         };
       })
-      .sort((a, b) => a.msLeft - b.msLeft);
-  }, [inventorySummary]);
+      .sort((a, b) => (a.msLeft ?? Infinity) - (b.msLeft ?? Infinity));
+  }, [inventorySummary, liveForecast]);
 
-  const bars = PERIOD_DATA[period];
+  const bars = useMemo<BarPoint[]>(() => {
+    if (USE_MOCKS) return MOCK_PERIOD_DATA[period];
+
+    const windowMs =
+      period === 'shift'
+        ? 12 * 3600 * 1000
+        : period === 'day'
+          ? 24 * 3600 * 1000
+          : period === 'week'
+            ? 7 * 24 * 3600 * 1000
+            : 30 * 24 * 3600 * 1000;
+    const bucketCount = 7;
+    const bucketMs = windowMs / bucketCount;
+    const startMs = nowMs - windowMs;
+
+    const points: BarPoint[] = Array.from({ length: bucketCount }, (_, i) => {
+      const bucketEnd = startMs + (i + 1) * bucketMs;
+      const d = new Date(bucketEnd);
+      const label =
+        period === 'shift' || period === 'day'
+          ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+          : d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+      return { day: label, expiredGrams: 0, manualGrams: 0 };
+    });
+
+    movements.forEach((m) => {
+      if (m.movementType !== 'EXPIRY_WRITEOFF' && m.movementType !== 'MANUAL_WRITEOFF') return;
+      const ts = new Date(m.createdAt).getTime();
+      if (ts < startMs) return;
+      const idx = Math.min(bucketCount - 1, Math.max(0, Math.floor((ts - startMs) / bucketMs)));
+      const qty = Math.abs(m.quantityDelta);
+      if (m.movementType === 'EXPIRY_WRITEOFF') {
+        points[idx].expiredGrams += qty;
+      } else {
+        points[idx].manualGrams += qty;
+      }
+    });
+
+    return points;
+  }, [movements, nowMs, period]);
+
   const rawMax = Math.max(100, ...bars.map((b) => b.expiredGrams + b.manualGrams));
   const stepUnit = rawMax > 2000 ? 500 : 200;
   const yMax = Math.ceil(rawMax / stepUnit) * stepUnit;
@@ -212,7 +331,6 @@ export const AnalyticsPage: React.FC = () => {
 
             {/* Bars Plot + Horizontal Gridlines */}
             <div className="relative flex-1 min-w-0">
-              {/* Background Horizontal Gridlines */}
               <div
                 aria-hidden="true"
                 className="absolute inset-x-0 top-0 pointer-events-none flex flex-col justify-between"
@@ -231,8 +349,14 @@ export const AnalyticsPage: React.FC = () => {
               >
                 {bars.map((b, idx) => {
                   const total = b.expiredGrams + b.manualGrams;
-                  const expPx = Math.max(6, Math.round((b.expiredGrams / yMax) * (plotHeightPx - 16)));
-                  const manPx = Math.max(4, Math.round((b.manualGrams / yMax) * (plotHeightPx - 16)));
+                  const expPx =
+                    b.expiredGrams > 0
+                      ? Math.max(4, Math.round((b.expiredGrams / yMax) * (plotHeightPx - 16)))
+                      : 0;
+                  const manPx =
+                    b.manualGrams > 0
+                      ? Math.max(4, Math.round((b.manualGrams / yMax) * (plotHeightPx - 16)))
+                      : 0;
                   const isActive = activeIdx === idx;
                   const isDimmed = activeIdx !== null && !isActive;
 
@@ -244,7 +368,7 @@ export const AnalyticsPage: React.FC = () => {
                         : 'left-1/2 -translate-x-1/2';
 
                   return (
-                    <div key={b.day} className="relative flex flex-col items-center">
+                    <div key={`${b.day}-${idx}`} className="relative flex flex-col items-center">
                       {isActive && (
                         <div
                           role="tooltip"
@@ -300,22 +424,29 @@ export const AnalyticsPage: React.FC = () => {
                               : 'opacity-70 text-foreground-muted hidden sm:inline'
                           }`}
                         >
-                          {total}
+                          {Math.round(total)}
                         </span>
                         <div className="w-full max-w-[36px] flex flex-col gap-[3px] items-center">
-                          <div
-                            className="w-full rounded-sm bg-status-critical transition-all duration-150"
-                            style={{ height: `${expPx}px` }}
-                          />
-                          <div
-                            className="w-full rounded-sm bg-status-expiring transition-all duration-150"
-                            style={{ height: `${manPx}px` }}
-                          />
+                          {expPx > 0 && (
+                            <div
+                              className="w-full rounded-sm bg-status-critical transition-all duration-150"
+                              style={{ height: `${expPx}px` }}
+                            />
+                          )}
+                          {manPx > 0 && (
+                            <div
+                              className="w-full rounded-sm bg-status-expiring transition-all duration-150"
+                              style={{ height: `${manPx}px` }}
+                            />
+                          )}
+                          {expPx === 0 && manPx === 0 && (
+                            <div className="w-full h-[3px] rounded-sm bg-border-subtle" />
+                          )}
                         </div>
                       </button>
 
                       <span
-                        className={`text-[12px] pt-xs ${
+                        className={`text-[11px] sm:text-[12px] pt-xs ${
                           isActive ? 'font-semibold text-foreground-primary' : 'font-medium text-foreground-secondary'
                         }`}
                       >
@@ -331,34 +462,41 @@ export const AnalyticsPage: React.FC = () => {
 
         <section className="xl:col-span-5 min-w-0 bg-surface-card border border-border-subtle rounded-xl p-lg lg:p-xl flex flex-col gap-lg">
           <h2 className="text-[18px] font-semibold text-foreground-primary">Топ продуктов по потерям</h2>
-          <div className="flex flex-col gap-md">
-            {topLosses.map((item, idx) => (
-              <div key={item.product!.id} className="flex flex-col gap-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-[14px] text-foreground-primary">{item.product!.name}</span>
-                  <span
-                    className={`font-mono text-[13px] font-medium tabular-nums ${
-                      idx === 0
-                        ? 'text-status-critical'
-                        : idx === 1
-                          ? 'text-status-expiring'
-                          : 'text-foreground-primary'
-                    }`}
-                  >
-                    {formatQty(item.qty, item.product!.unit)}
-                  </span>
+          {topLosses.length === 0 ? (
+            <EmptyState
+              title="Потерь за период нет"
+              description="Списания просрочки и порчи не зафиксированы"
+            />
+          ) : (
+            <div className="flex flex-col gap-md">
+              {topLosses.map((item, idx) => (
+                <div key={item.id} className="flex flex-col gap-xs">
+                  <div className="flex items-center justify-between gap-sm">
+                    <span className="text-[14px] text-foreground-primary truncate">{item.name}</span>
+                    <span
+                      className={`font-mono text-[13px] font-medium tabular-nums whitespace-nowrap shrink-0 ${
+                        idx === 0
+                          ? 'text-status-critical'
+                          : idx === 1
+                            ? 'text-status-expiring'
+                            : 'text-foreground-primary'
+                      }`}
+                    >
+                      {formatQty(item.qty, item.unit)}
+                    </span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-surface-muted overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${
+                        idx === 0 ? 'bg-status-critical' : idx === 1 ? 'bg-status-expiring' : 'bg-primary'
+                      }`}
+                      style={{ width: `${item.pct}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="w-full h-2 rounded-full bg-surface-muted overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${
-                      idx === 0 ? 'bg-status-critical' : idx === 1 ? 'bg-status-expiring' : 'bg-primary'
-                    }`}
-                    style={{ width: `${item.pct}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       </div>
 
@@ -368,76 +506,91 @@ export const AnalyticsPage: React.FC = () => {
           <h2 className="text-[18px] font-semibold text-foreground-primary">
             Дефицитные ингредиенты (причина стопов)
           </h2>
-          <div className="flex flex-col divide-y divide-border-subtle">
-            {shortageRating.map((item, idx) => (
-              <div key={item.name} className="py-sm first:pt-0 last:pb-0 flex items-center justify-between gap-sm">
-                <span className="text-[14px] text-foreground-primary">{item.name}</span>
-                <span
-                  className={`font-mono text-[12px] font-medium tabular-nums ${
-                    idx === 0
-                      ? 'text-status-critical'
-                      : idx === 1
-                        ? 'text-status-expiring'
-                        : 'text-foreground-secondary'
-                  }`}
-                >
-                  {item.rejects} {pluralizeRu(item.rejects, 'отказ', 'отказа', 'отказов')}/{item.stops}{' '}
-                  {pluralizeRu(item.stops, 'стоп', 'стопа', 'стопов')}
-                </span>
-              </div>
-            ))}
-          </div>
+          {shortageRating.length === 0 ? (
+            <EmptyState title="Отказов по дефициту нет" description="Все заказы обеспечены ингредиентами" />
+          ) : (
+            <div className="flex flex-col divide-y divide-border-subtle">
+              {shortageRating.map((item, idx) => (
+                <div key={item.name} className="py-sm first:pt-0 last:pb-0 flex items-center justify-between gap-sm">
+                  <span className="text-[14px] text-foreground-primary">{item.name}</span>
+                  <span
+                    className={`font-mono text-[12px] font-medium tabular-nums whitespace-nowrap ${
+                      idx === 0
+                        ? 'text-status-critical'
+                        : idx === 1
+                          ? 'text-status-expiring'
+                          : 'text-foreground-secondary'
+                    }`}
+                  >
+                    {item.rejects} {pluralizeRu(item.rejects, 'отказ', 'отказа', 'отказов')}/{item.stops}{' '}
+                    {pluralizeRu(item.stops, 'стоп', 'стопа', 'стопов')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
         <section className="xl:col-span-7 min-w-0 bg-surface-card border border-border-subtle rounded-xl p-lg lg:p-xl flex flex-col gap-lg">
           <h2 className="text-[18px] font-semibold text-foreground-primary">Прогноз исчерпания (до нуля)</h2>
-          <div className="w-full max-w-full rounded-xl border border-border-subtle bg-surface-card overflow-hidden">
-            <div className="w-full overflow-x-auto table-scroll">
-              <table className="w-full text-left border-collapse min-w-[460px]">
-              <thead className="bg-surface-muted border-b border-border-subtle">
-                <tr>
-                  <th className="py-sm px-md text-[12px] font-medium text-foreground-secondary">Ингредиент</th>
-                  <th className="py-sm px-md text-[12px] font-medium text-foreground-secondary">Остаток</th>
-                  <th className="py-sm px-md text-[12px] font-medium text-foreground-secondary">Ср. расход/ч</th>
-                  <th className="py-sm px-md text-[12px] font-medium text-foreground-secondary">Время до нуля</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-subtle">
-                {forecastRows.map(({ summary, rate, msLeft }) => {
-                  const unit = formatUnit(summary.product.unit);
-                  const isCrit = msLeft < 3600 * 1000;
-                  const isWarn = msLeft < 3 * 3600 * 1000;
-                  return (
-                    <tr key={summary.product.id}>
-                      <td className="py-sm px-md text-[14px] font-semibold text-foreground-primary">
-                        {summary.product.name}
-                      </td>
-                      <td className="py-sm px-md font-mono text-[13px] text-foreground-primary tabular-nums whitespace-nowrap">
-                        {formatQty(summary.availableQty, summary.product.unit)}
-                      </td>
-                      <td className="py-sm px-md font-mono text-[13px] text-foreground-secondary tabular-nums whitespace-nowrap">
-                        {rate.toLocaleString('ru-RU')} {unit}/ч
-                      </td>
-                      <td className="py-sm px-md whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center whitespace-nowrap px-sm py-xs rounded-sm font-mono text-[12px] font-medium tabular-nums ${
-                            isCrit
-                              ? 'bg-status-critical-bg text-status-critical'
-                              : isWarn
-                                ? 'bg-status-expiring-bg text-status-expiring'
-                                : 'bg-status-fresh-bg text-status-fresh'
-                          }`}
-                        >
-                          ~{formatRemaining(msLeft)}
-                        </span>
-                      </td>
+          {forecastRows.length === 0 ? (
+            <EmptyState title="Данных расхода ещё нет" description="Прогноз появится после первых заказов" />
+          ) : (
+            <div className="w-full max-w-full rounded-xl border border-border-subtle bg-surface-card overflow-hidden">
+              <div className="w-full overflow-x-auto table-scroll">
+                <table className="w-full text-left border-collapse min-w-[460px]">
+                  <thead className="bg-surface-muted border-b border-border-subtle">
+                    <tr>
+                      <th className="py-sm px-md text-[12px] font-medium text-foreground-secondary">Ингредиент</th>
+                      <th className="py-sm px-md text-[12px] font-medium text-foreground-secondary">Остаток</th>
+                      <th className="py-sm px-md text-[12px] font-medium text-foreground-secondary">Ср. расход/ч</th>
+                      <th className="py-sm px-md text-[12px] font-medium text-foreground-secondary">Время до нуля</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody className="divide-y divide-border-subtle">
+                    {forecastRows.map((row) => {
+                      const unit = formatUnit(row.unit);
+                      const isCrit = row.msLeft !== null && row.msLeft < 3600 * 1000;
+                      const isWarn = row.msLeft !== null && row.msLeft < 3 * 3600 * 1000;
+                      return (
+                        <tr key={row.id}>
+                          <td className="py-sm px-md text-[14px] font-semibold text-foreground-primary">
+                            {row.name}
+                          </td>
+                          <td className="py-sm px-md font-mono text-[13px] text-foreground-primary tabular-nums whitespace-nowrap">
+                            {formatQty(row.availableQty, row.unit)}
+                          </td>
+                          <td className="py-sm px-md font-mono text-[13px] text-foreground-secondary tabular-nums whitespace-nowrap">
+                            {row.rate.toLocaleString('ru-RU')} {unit}/ч
+                          </td>
+                          <td className="py-sm px-md whitespace-nowrap">
+                            {row.msLeft === null ? (
+                              <span className="inline-flex items-center whitespace-nowrap px-sm py-xs rounded-sm bg-surface-muted text-foreground-secondary font-mono text-[12px] font-medium">
+                                Нет расхода
+                              </span>
+                            ) : (
+                              <span
+                                className={`inline-flex items-center whitespace-nowrap px-sm py-xs rounded-sm font-mono text-[12px] font-medium tabular-nums ${
+                                  isCrit
+                                    ? 'bg-status-critical-bg text-status-critical'
+                                    : isWarn
+                                      ? 'bg-status-expiring-bg text-status-expiring'
+                                      : 'bg-status-fresh-bg text-status-fresh'
+                                }`}
+                              >
+                                ~{formatRemaining(row.msLeft)}
+                                {row.limitedByExpiry ? ' (срок)' : ''}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
+          )}
         </section>
       </div>
     </div>

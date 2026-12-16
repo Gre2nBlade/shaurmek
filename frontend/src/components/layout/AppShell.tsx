@@ -137,10 +137,18 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           <button
             type="button"
             onClick={cycleShift}
-            title="Нажмите, чтобы переключить текущую смену"
+            title={
+              activeShift.id === 'closed'
+                ? 'Вне рабочего графика (нажмите, чтобы переключить на Полную смену)'
+                : 'Нажмите, чтобы переключить автосмену по времени и Полную (09:00 – 23:00)'
+            }
             className="w-full flex items-center justify-between gap-sm group cursor-pointer"
           >
-            <span className="text-[12px] leading-[16px] font-medium text-foreground-secondary truncate">
+            <span
+              className={`text-[12px] leading-[16px] font-medium truncate ${
+                activeShift.id === 'closed' ? 'text-status-expiring' : 'text-foreground-secondary'
+              }`}
+            >
               Смена · {activeShift.label}
             </span>
             <span className="font-mono text-[12px] leading-[16px] font-medium text-foreground-muted group-hover:text-foreground-primary tabular-nums whitespace-nowrap shrink-0 transition-colors">
@@ -164,8 +172,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </div>
 
           <div className="flex items-center gap-sm lg:gap-md relative">
-            {/* Simulator trigger (hidden automatically when connected to real FastAPI backend) */}
-            {connectionMode === 'demo' && (
+            {/* Simulator trigger (works in both live FastAPI mode and offline demo mode) */}
+            {connectionMode !== 'offline' && (
               <button
                 type="button"
                 data-simulator-trigger
@@ -184,7 +192,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               </button>
             )}
 
-            {connectionMode === 'demo' && simulatorOpen && <SimulatorPopover />}
+            {connectionMode !== 'offline' && simulatorOpen && <SimulatorPopover />}
 
             {/* Notifications bell */}
             <button

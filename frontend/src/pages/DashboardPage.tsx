@@ -174,7 +174,7 @@ export const DashboardPage: React.FC = () => {
                       </div>
                       {topReason && (
                         <p className="text-[13px] text-foreground-secondary">
-                          {topReason.productName} {topReason.batchId} истекает через{' '}
+                          {topReason.productName} {topReason.batchCode ?? topReason.batchId} истекает через{' '}
                           {formatRemaining(topReason.remainingMs)} · осталось{' '}
                           {formatQty(topReason.atRiskQty, topReason.unit)}
                         </p>
@@ -228,7 +228,7 @@ export const DashboardPage: React.FC = () => {
                     <div className="flex items-center justify-between gap-sm">
                       <div className="flex items-center gap-sm min-w-0">
                         <span className="font-mono text-[13px] font-medium text-foreground-primary tabular-nums">
-                          {batch.id}
+                          {batch.code ?? batch.id}
                         </span>
                         <span className="text-[14px] font-semibold text-foreground-primary truncate">
                           {product?.name}
@@ -409,7 +409,7 @@ export const DashboardPage: React.FC = () => {
                     <div className="flex flex-col min-w-0">
                       <span className="text-[14px] text-foreground-primary truncate">{m.reason}</span>
                       <span className="text-[12px] text-foreground-secondary truncate">
-                        {prod?.name} · {m.batchId} ({isIn ? '+' : ''}
+                        {prod?.name} · {m.batchCode ?? m.batchId} ({isIn ? '+' : ''}
                         {formatQty(m.quantityDelta, prod?.unit ?? 'g')})
                       </span>
                     </div>

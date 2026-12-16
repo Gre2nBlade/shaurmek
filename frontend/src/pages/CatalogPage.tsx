@@ -22,6 +22,10 @@ export const CatalogPage: React.FC = () => {
   const availMap = new Map(dishAvailabilities.map((d) => [d.dish.id, d]));
 
   useEffect(() => {
+    if (!selectedDishId && dishes.length > 0) {
+      setSelectedDishId(dishes[0].id);
+      return;
+    }
     const found = dishes.find((d) => d.id === selectedDishId);
     if (found) {
       setDraftDish({
@@ -31,7 +35,7 @@ export const CatalogPage: React.FC = () => {
     }
   }, [selectedDishId, dishes]);
 
-  const handleNewDish = () => {
+  const handleNewDish = async () => {
     const newId = `d-${Date.now()}`;
     const blank: Dish = {
       id: newId,
@@ -40,8 +44,8 @@ export const CatalogPage: React.FC = () => {
       isActive: true,
       ingredients: [{ productId: products[0]?.id || 'p-chicken', quantity: 100 }],
     };
-    saveDish(blank);
-    setSelectedDishId(newId);
+    const saved = await saveDish(blank);
+    setSelectedDishId(saved?.id ?? newId);
   };
 
   const handleAddProduct = (e: React.FormEvent) => {
