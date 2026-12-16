@@ -29,7 +29,9 @@
 - **Тема оформления:** светлая тема (**Clean Light**)
 
 ### Backend (`backend/`)
-- **Предварительный стек:** Python + FastAPI + PostgreSQL *(финальный стек и детали реализации уточняет бэкенд-разработчик)*.
+- **Стек:** Python 3.12 + FastAPI + SQLAlchemy 2 (ORM) + Alembic (миграции) + PostgreSQL 16 (psycopg 3). Для быстрого локального запуска без Docker поддерживается SQLite.
+- **Ключевое:** неизменяемый журнал движений (ledger), партионный учёт, FEFO-списание в транзакции с `SELECT ... FOR UPDATE`, фоновый воркер автосписания просрочки (`TICK_INTERVAL_SECONDS`), real-time поток событий по SSE (`/api/v1/events`), эмулятор поставок и заказов с ускоренным временем.
+- Подробности и контракт API: [backend/README.md](backend/README.md).
 - **Как устроена интеграция с Frontend:**
   - все запросы с клиента вынесены в единый слой `frontend/src/api/` со строгими TypeScript-схемами под REST API (`/api/v1/*`) и потоком событий (`/api/v1/events` по SSE или WebSocket);
   - до готовности сервера фронтенд работает в автономном mock-режиме (`VITE_USE_MOCKS=true`) с идентичными структурами данных;
@@ -43,7 +45,7 @@
 ```text
 shaurmek/
 ├── frontend/          # Клиентское приложение (React + TypeScript + Tailwind CSS)
-├── backend/           # Серверная часть и БД (в разработке)
+├── backend/           # Серверная часть (FastAPI + SQLAlchemy + Alembic + PostgreSQL)
 ├── docs/
 │   ├── TECH_SPEC.md   # Техническая спецификация
 │   └── GIT_RULES.md   # Правила веток и коммитов
@@ -73,8 +75,21 @@ npm run dev
 ```
 
 ### 3. Запуск Backend
-```text
-Раздел заполнит бэкенд-разработчик после реализации серверной части в backend/.
+```bash
+cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate | Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env          # при необходимости поправьте DATABASE_URL
+alembic upgrade head
+uvicorn app.main:app --reload --port 8000
+```
+После запуска Swagger UI доступен по адресу `http://localhost:8000/docs`. При первом старте пустая БД автоматически заполняется демо-данными (меню шаурменной и стартовые партии).
+
+Альтернатива одной командой (PostgreSQL + API в Docker):
+```bash
+cd backend
+docker compose up --build
 ```
 
 ---
@@ -91,4 +106,4 @@ npm run dev
 ## Команда
 
 - **Frontend/UI & UX:** [@Gre2nBlade](https://github.com/Gre2nBlade)
-- **Backend:** *уточняется (бэкенд-разработчик)*
+- **Backend:** [@Roman4ik602](https://github.com/Roman4ik602)
